@@ -17,13 +17,13 @@ import { Navigationsleiste, type Modul } from './components/Navigationsleiste.ts
 import { Ordnerbereich, type Auswahl } from './components/Ordnerbereich.tsx'
 import { Statusleiste } from './components/Statusleiste.tsx'
 import { Titelleiste } from './components/Titelleiste.tsx'
-import { Verfassen, type Entwurf } from './components/Verfassen.tsx'
-import { Beispielquelle, type MailQuelle } from './data/quelle.ts'
-import type { Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary, NeueNachricht } from './data/types.ts'
-import { betreffMitPraefix, langzeit } from './lib/darstellung.ts'
+import { Anmeldung } from './components/Anmeldung.tsx'
+import { Verfassen, type OffenerEntwurf } from './components/Verfassen.tsx'
+import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
+import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.ts'
+import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
+import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
 import { dunklesTheme, hellesTheme, type Farbschema } from './theme.ts'
-
-const quelle: MailQuelle = new Beispielquelle()
 
 /** Merkt sich Einstellungen über einen Neustart hinweg — wie Outlook. */
 function useGemerkt<T>(schluessel: string, anfang: T) {
@@ -62,18 +62,51 @@ export function App() {
     [dispatchToast],
   )
 
+  // ── Anmeldung ────────────────────────────────────────────────
+  // Im Desktopprogramm kommen die Daten aus dem Cockpit, im Browser aus den
+  // Beispielen. `undefined` heisst: Wir wissen noch nicht, ob eine Sitzung da ist.
+  const desktop = inTauri()
+  const [angemeldet, setAngemeldet] = useState<SitzungInfo | null | undefined>(desktop ? undefined : null)
+  const [abgelaufen, setAbgelaufen] = useState<string | undefined>()
+  const quelle: MailQuelle = useMemo(
+    () =>
+      desktop
+        ? new CockpitQuelle(() => {
+            setAngemeldet(null)
+            setAbgelaufen('Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich neu an.')
+          })
+        : new Beispielquelle(),
+    [desktop],
+  )
+  const bereit = !desktop || !!angemeldet
+
+  useEffect(() => {
+    if (desktop) sitzung.laden().then(setAngemeldet, () => setAngemeldet(null))
+  }, [desktop])
+
+  /** Fehler aus dem Cockpit als Hinweis zeigen statt still zu schlucken. */
+  const versuche = useCallback(
+    async (f: () => Promise<unknown>) => {
+      try {
+        await f()
+      } catch (e) {
+        if (!(e instanceof Abgemeldet)) hinweis(e instanceof Error ? e.message : String(e))
+      }
+    },
+    [hinweis],
+  )
+
   // ── Einstellungen ────────────────────────────────────────────
   const [farbschema, setFarbschema] = useGemerkt<Farbschema>('farbschema', 'bunt')
   const [menuebandLayout, setMenuebandLayout] = useGemerkt<'klassisch' | 'vereinfacht'>('menueband', 'klassisch')
   const [lesebereich, setLesebereich] = useGemerkt<LesebereichLage>('lesebereich', 'rechts')
   const [ordnerbereichZu, setOrdnerbereichZu] = useGemerkt('ordnerbereichZu', false)
   const [zoom, setZoom] = useGemerkt('zoom', 100)
-  const [favoriten, setFavoriten] = useGemerkt<string[]>('favoriten', [
-    'max.muster@babsy.ch::inbox',
-    'max.muster@babsy.ch::sentitems',
-    'administration@babsy.ch::inbox',
-  ])
-  const [zugeklappt, setZugeklappt] = useGemerkt<string[]>('zugeklappt', ['hr@babsy.ch', 'it@babsy.ch'])
+  const [favoriten, setFavoriten] = useGemerkt<string[]>(
+    desktop ? 'favoriten.cockpit' : 'favoriten',
+    desktop ? [] : ['max.muster@babsy.ch::inbox', 'max.muster@babsy.ch::sentitems', 'administration@babsy.ch::inbox'],
+  )
+  const [zugeklappt, setZugeklappt] = useGemerkt<string[]>('zugeklappt', desktop ? [] : ['hr@babsy.ch', 'it@babsy.ch'])
 
   const systemDunkel = useMemo(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false, [])
   const schema = farbschema === 'system' ? (systemDunkel ? 'schwarz' : 'bunt') : farbschema
@@ -82,12 +115,22 @@ export function App() {
   // ── Daten ────────────────────────────────────────────────────
   const [postfaecher, setPostfaecher] = useState<Mailbox[]>([])
   const [ordnerJe, setOrdnerJe] = useState<Record<string, MailFolder[]>>({})
-  const [auswahl, setAuswahl] = useState<Auswahl>({ mailbox: 'max.muster@babsy.ch', ordnerId: 'max.muster@babsy.ch::inbox' })
+  const [auswahl, setAuswahl] = useState<Auswahl>(
+    desktop ? { mailbox: '', ordnerId: '' } : { mailbox: 'max.muster@babsy.ch', ordnerId: 'max.muster@babsy.ch::inbox' },
+  )
   const [nachrichten, setNachrichten] = useState<MessageSummary[]>([])
+  const [weitere, setWeitere] = useState(false)
+  const [bilderFuer, setBilderFuer] = useState<string | null>(null)
   const [ausgewaehlt, setAusgewaehlt] = useState<string | null>(null)
   const [detail, setDetail] = useState<MessageDetail | null>(null)
   const [laedt, setLaedt] = useState(false)
   const [suche, setSuche] = useState('')
+  // Jede Suche ist eine Anfrage an Graph — erst suchen, wenn das Tippen ruht.
+  const [gesucht, setGesucht] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setGesucht(suche.trim()), suche ? 400 : 0)
+    return () => clearTimeout(t)
+  }, [suche])
   const [filter, setFilter] = useState<Filter>('alle')
   const [sortierung, setSortierung] = useState<Sortierung>('datum')
   const [absteigend, setAbsteigend] = useState(true)
@@ -100,7 +143,7 @@ export function App() {
   const [modul, setModul] = useState<Modul>('mail')
   const [reiter, setReiter] = useState('start')
   const [backstage, setBackstage] = useState(false)
-  const [entwurf, setEntwurf] = useState<Entwurf | null>(null)
+  const [entwurf, setEntwurf] = useState<OffenerEntwurf | null>(null)
   const [geoeffnet, setGeoeffnet] = useState<MessageDetail | null>(null)
   const [tastenhilfe, setTastenhilfe] = useState(false)
   const [keytips, setKeytips] = useState<KeytipStufe>(null)
@@ -113,41 +156,84 @@ export function App() {
     return () => clearInterval(t)
   }, [])
 
+  // Wie Outlook im Hintergrund: alle zwei Minuten nachsehen.
   useEffect(() => {
+    if (!desktop || !bereit) return
+    const t = setInterval(() => setStand((s) => s + 1), 120_000)
+    return () => clearInterval(t)
+  }, [desktop, bereit])
+
+  useEffect(() => {
+    if (!bereit) return
     let aktiv = true
     ;(async () => {
       const boxen = await quelle.postfaecher()
-      const je = Object.fromEntries(await Promise.all(boxen.map(async (b) => [b.address, await quelle.ordner(b.address)] as const)))
+      // Ein Postfach, das gerade nicht antwortet, soll die anderen nicht verstecken.
+      const je = Object.fromEntries(
+        await Promise.all(boxen.map(async (b) => [b.address, await quelle.ordner(b.address).catch(() => [])] as const)),
+      )
       if (!aktiv) return
       setPostfaecher(boxen)
       setOrdnerJe(je)
-    })()
+      // Beim ersten Laden (oder wenn das gewählte Postfach weg ist): Posteingang des eigenen Postfachs.
+      setAuswahl((a) => {
+        if (boxen.some((b) => b.address === a.mailbox)) return a
+        const box = boxen.find((b) => b.eigenes) ?? boxen[0]
+        const eingang = box && je[box.address]?.find((o: MailFolder) => o.isInbox)
+        return box && eingang ? { mailbox: box.address, ordnerId: eingang.id } : a
+      })
+    })().catch((e) => !(e instanceof Abgemeldet) && hinweis(e instanceof Error ? e.message : String(e)))
     return () => {
       aktiv = false
     }
-  }, [stand])
+  }, [stand, bereit, quelle, hinweis])
 
+  // Beim Aktualisieren so viele Nachrichten holen, wie schon zu sehen sind —
+  // sonst verschwänden nachgeladene ältere wieder.
+  const geladen = useRef(0)
+  const letzteListe = useRef('')
   useEffect(() => {
+    if (!bereit || !auswahl.mailbox) return
+    const schluessel = `${auswahl.mailbox}|${auswahl.ordnerId}|${gesucht}`
+    if (schluessel !== letzteListe.current) geladen.current = 0
+    letzteListe.current = schluessel
     let aktiv = true
-    quelle.nachrichten(auswahl.mailbox, auswahl.ordnerId, suche).then((l) => aktiv && setNachrichten(l))
+    quelle
+      .nachrichten(auswahl.mailbox, auswahl.ordnerId, { suche: gesucht, top: Math.min(100, Math.max(25, geladen.current)) })
+      .then((s) => {
+        if (!aktiv) return
+        setNachrichten(s.nachrichten)
+        setWeitere(s.weitere)
+        geladen.current = s.nachrichten.length
+      })
+      .catch((e) => aktiv && !(e instanceof Abgemeldet) && hinweis(e instanceof Error ? e.message : String(e)))
     return () => {
       aktiv = false
     }
-  }, [auswahl, suche, stand])
+  }, [auswahl, gesucht, stand, bereit, quelle, hinweis])
 
+  const weitereLaden = () =>
+    versuche(async () => {
+      const s = await quelle.nachrichten(auswahl.mailbox, auswahl.ordnerId, { suche: gesucht, skip: nachrichten.length })
+      setNachrichten((l) => [...l, ...s.nachrichten.filter((n) => !l.some((x) => x.id === n.id))])
+      setWeitere(s.weitere)
+      geladen.current = nachrichten.length + s.nachrichten.length
+    })
+
+  // Nicht bei jedem Aktualisieren neu laden: Der Text bliebe gleich, flackerte aber.
   useEffect(() => {
-    if (!ausgewaehlt) return setDetail(null)
+    if (!ausgewaehlt || !bereit) return setDetail(null)
     let aktiv = true
     setLaedt(true)
     quelle
-      .nachricht(auswahl.mailbox, ausgewaehlt)
+      .nachricht(auswahl.mailbox, ausgewaehlt, { bilder: bilderFuer === ausgewaehlt })
       .then((n) => aktiv && setDetail(n))
       .catch(() => aktiv && setDetail(null))
       .finally(() => aktiv && setLaedt(false))
     return () => {
       aktiv = false
     }
-  }, [ausgewaehlt, auswahl.mailbox, stand])
+  }, [ausgewaehlt, auswahl.mailbox, bilderFuer, bereit, quelle])
 
   const ordnerListe = ordnerJe[auswahl.mailbox] ?? []
   const aktuellerOrdner = ordnerListe.find((o) => o.id === auswahl.ordnerId)
@@ -168,7 +254,8 @@ export function App() {
     const n = nachrichten.find((x) => x.id === id)
     // Outlook markiert beim Anzeigen im Lesebereich als gelesen.
     if (n && !n.isRead) {
-      await quelle.alsGelesen(auswahl.mailbox, id, true)
+      setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, isRead: true } : x)))
+      await versuche(() => quelle.alsGelesen(auswahl.mailbox, id, true))
       neuLaden()
     }
   }
@@ -181,9 +268,10 @@ export function App() {
   const verschiebe = async (id: string, zielId: string, meldung: string) => {
     const herkunft = auswahl.ordnerId
     if (herkunft === zielId) return
-    await quelle.verschieben(auswahl.mailbox, id, zielId)
-    setRueckgaengig({ mailbox: auswahl.mailbox, id, ordnerId: herkunft })
+    const neueId = await quelle.verschieben(auswahl.mailbox, id, zielId)
+    setRueckgaengig({ mailbox: auswahl.mailbox, id: neueId, ordnerId: herkunft })
     if (id === ausgewaehlt) setAusgewaehlt(naechsteNach(id))
+    setNachrichten((l) => l.filter((n) => n.id !== id))
     setStatus(meldung)
     neuLaden()
   }
@@ -192,94 +280,131 @@ export function App() {
     if (!id) return
     const papierkorb = ordnerListe.find((o) => o.wellKnown === 'deleteditems')
     if (auswahl.ordnerId === papierkorb?.id) {
+      // Das Cockpit kennt kein endgültiges Löschen; im Modell geht es.
+      if (desktop) return hinweis('Endgültig löschen kommt in einer späteren Etappe.')
       if (!window.confirm('Das Element wird endgültig gelöscht. Fortfahren?')) return
       await quelle.loeschen(auswahl.mailbox, id)
       setAusgewaehlt(naechsteNach(id))
       neuLaden()
       return
     }
-    if (papierkorb) await verschiebe(id, papierkorb.id, '1 Element gelöscht.')
+    await versuche(async () => {
+      // Über «Verschieben», damit Strg+Z es zurückholen kann. Ältere Cockpits
+      // kennen das noch nicht — dann wenigstens löschen, ohne Rückgängig.
+      if (papierkorb) {
+        try {
+          return await verschiebe(id, papierkorb.id, '1 Element gelöscht.')
+        } catch (e) {
+          if (e instanceof Abgemeldet) throw e
+        }
+      }
+      await quelle.loeschen(auswahl.mailbox, id)
+      if (id === ausgewaehlt) setAusgewaehlt(naechsteNach(id))
+      setNachrichten((l) => l.filter((n) => n.id !== id))
+      setStatus('1 Element gelöscht.')
+      neuLaden()
+    })
   }
 
   const archiviere = async () => {
     const archiv = ordnerListe.find((o) => o.wellKnown === 'archive')
-    if (ausgewaehlt && archiv) await verschiebe(ausgewaehlt, archiv.id, '1 Element archiviert.')
+    if (ausgewaehlt && archiv) await versuche(() => verschiebe(ausgewaehlt, archiv.id, '1 Element archiviert.'))
   }
 
   const setzeGelesen = async (id: string, gelesen: boolean) => {
-    await quelle.alsGelesen(auswahl.mailbox, id, gelesen)
+    setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, isRead: gelesen } : x)))
+    await versuche(() => quelle.alsGelesen(auswahl.mailbox, id, gelesen))
     neuLaden()
   }
 
   const kennzeichne = async (id: string, f: Kennzeichnung) => {
-    await quelle.kennzeichnen(auswahl.mailbox, id, f)
+    setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, flag: f } : x)))
+    await versuche(() => quelle.kennzeichnen(auswahl.mailbox, id, f))
     neuLaden()
   }
 
   const machRueckgaengig = async () => {
     if (!rueckgaengig) return
-    await quelle.verschieben(rueckgaengig.mailbox, rueckgaengig.id, rueckgaengig.ordnerId)
-    setRueckgaengig(null)
-    setStatus('Rückgängig gemacht.')
-    neuLaden()
+    await versuche(async () => {
+      await quelle.verschieben(rueckgaengig.mailbox, rueckgaengig.id, rueckgaengig.ordnerId)
+      setRueckgaengig(null)
+      setStatus('Rückgängig gemacht.')
+      neuLaden()
+    })
   }
 
   const sendenEmpfangen = () => {
     setStatus('Senden/Empfangen …')
-    setTimeout(() => {
-      neuLaden()
-      setStatus('Alle Ordner sind auf dem neuesten Stand.')
-    }, 700)
+    neuLaden()
+    setTimeout(() => setStatus('Alle Ordner sind auf dem neuesten Stand.'), 700)
   }
 
   /** Von welchem Postfach aus geantwortet wird: dem, in dem die Mail liegt — sofern man dort senden darf. */
   const absenderFuer = () => (aktuelleBox?.canSendAs ? aktuelleBox.address : (eigenes?.address ?? ''))
 
-  const zitat = (n: MessageDetail) =>
-    `<p><br></p><hr style="border:none;border-top:1px solid #e1e1e1">
-<p style="margin:0"><b>Von:</b> ${n.from?.name ?? ''} &lt;${n.from?.address ?? ''}&gt;<br>
-<b>Gesendet:</b> ${langzeit(new Date(n.receivedAt))}<br>
-<b>An:</b> ${n.toRecipients.join('; ')}<br>
-${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>Betreff:</b> ${n.subject}</p><br>${n.html}`
-
-  const neueMail = () => setEntwurf({ von: absenderFuer(), an: '', cc: '', betreff: '', zitatHtml: '' })
-
-  const antworte = (art: 'antworten' | 'allen' | 'weiterleiten', n = detail) => {
-    if (!n) return
-    const ich = absenderFuer().toLowerCase()
-    const andere = (l: string[]) => l.filter((a) => a.toLowerCase() !== ich)
-    setEntwurf({
-      von: absenderFuer(),
-      an:
-        art === 'weiterleiten'
-          ? ''
-          : [n.from?.address ?? '', ...(art === 'allen' ? andere(n.toRecipients) : [])].filter(Boolean).join('; '),
-      cc: art === 'allen' ? andere(n.ccRecipients).join('; ') : '',
-      betreff: betreffMitPraefix(n.subject, art === 'weiterleiten' ? 'weiterleitung' : 'antwort'),
-      zitatHtml: zitat(n),
+  const verfassen = (mailbox: string, art: EntwurfArt, bezugId?: string) => {
+    if (entwurf) return hinweis('Es ist bereits eine Nachricht in Bearbeitung.')
+    return versuche(async () => {
+      setStatus('Entwurf wird angelegt …')
+      const id = await quelle.entwurfAnlegen(mailbox, art, bezugId)
+      setEntwurf({ mailbox, id, art })
+      setStatus('Bereit.')
     })
   }
 
-  const sende = async (n: NeueNachricht) => {
-    await quelle.senden(n)
+  const neueMail = () => verfassen(absenderFuer(), 'new')
+
+  /** Antworten aus dem Postfach, in dem die Nachricht liegt — sonst zerfiele der Strang. */
+  const antworte = (art: 'antworten' | 'allen' | 'weiterleiten', n = detail) => {
+    if (!n) return
+    return verfassen(auswahl.mailbox, art === 'antworten' ? 'reply' : art === 'allen' ? 'replyAll' : 'forward', n.id)
+  }
+
+  const gesendet = (von: string) => {
     setEntwurf(null)
-    setStatus(`Gesendet von ${n.mailbox}.`)
-    hinweis(`Nachricht gesendet (von ${n.mailbox}).`)
+    setStatus(`Gesendet von ${von}.`)
+    hinweis(`Nachricht gesendet (von ${von}).`)
     neuLaden()
   }
 
-  const alleAlsGelesen = async (a: Auswahl) => {
-    const liste = await quelle.nachrichten(a.mailbox, a.ordnerId)
-    await Promise.all(liste.filter((n) => !n.isRead).map((n) => quelle.alsGelesen(a.mailbox, n.id, true)))
+  const entwurfZu = (gespeichert: boolean) => {
+    setEntwurf(null)
+    if (gespeichert) hinweis('Der Entwurf liegt im Ordner «Entwürfe».')
     neuLaden()
   }
+
+  const anlage = (nachrichtId: string) => (a: Anlage, speichern: boolean) =>
+    versuche(async () => {
+      setStatus(speichern ? `«${a.name}» wird gespeichert …` : `«${a.name}» wird geöffnet …`)
+      await quelle.anlageOeffnen(auswahl.mailbox, nachrichtId, a, speichern)
+      setStatus('Bereit.')
+    })
+
+  const abmelden = () =>
+    versuche(async () => {
+      await sitzung.abmelden()
+      setBackstage(false)
+      setAbgelaufen(undefined)
+      setAngemeldet(null)
+      setPostfaecher([])
+      setOrdnerJe({})
+      setNachrichten([])
+      setAusgewaehlt(null)
+    })
+
+  const alleAlsGelesen = (a: Auswahl) =>
+    versuche(async () => {
+      const { nachrichten: liste } = await quelle.nachrichten(a.mailbox, a.ordnerId, { top: 100 })
+      await Promise.all(liste.filter((n) => !n.isRead).map((n) => quelle.alsGelesen(a.mailbox, n.id, true)))
+      neuLaden()
+    })
 
   const favoritUmschalten = (id: string) =>
     setFavoriten((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]))
 
   const klappen = (id: string) => setZugeklappt((z) => (z.includes(id) ? z.filter((x) => x !== id) : [...z, id]))
 
-  const oeffnen = async (id: string) => setGeoeffnet(await quelle.nachricht(auswahl.mailbox, id))
+  const oeffnen = (id: string) => versuche(async () => setGeoeffnet(await quelle.nachricht(auswahl.mailbox, id)))
 
   const nichtImModell = (was: string) => hinweis(`${was}: kommt in einer späteren Etappe.`)
 
@@ -301,7 +426,7 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
     archivieren: archiviere,
     gelesenUmschalten: () => gewaehlteZusammenfassung && setzeGelesen(gewaehlteZusammenfassung.id, !gewaehlteZusammenfassung.isRead),
     kennzeichnen: (f) => ausgewaehlt && kennzeichne(ausgewaehlt, f),
-    verschieben: (ziel) => ausgewaehlt && verschiebe(ausgewaehlt, ziel, '1 Element verschoben.'),
+    verschieben: (ziel) => ausgewaehlt && versuche(() => verschiebe(ausgewaehlt, ziel, '1 Element verschoben.')),
     sendenEmpfangen,
     sucheFokussieren: () => sucheRef.current?.focus(),
     setLesebereich,
@@ -413,6 +538,24 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
     document.title = titel
   }, [titel])
 
+  if (desktop && !angemeldet) {
+    return (
+      <FluentProvider theme={dunkel ? dunklesTheme : hellesTheme} className={`schema schema-${schema}`}>
+        {angemeldet === null && (
+          <Anmeldung
+            hinweis={abgelaufen}
+            fensterknoepfe={!istMac}
+            onAngemeldet={(s) => {
+              setAbgelaufen(undefined)
+              setAngemeldet(s)
+              neuLaden()
+            }}
+          />
+        )}
+      </FluentProvider>
+    )
+  }
+
   return (
     // Das Farbschema sitzt am Provider, das Layout in einem eigenen Element:
     // Fluent gibt die Klassen des Providers an Menüs und Hinweise weiter, die
@@ -452,7 +595,7 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
               favoriten={favoriten}
               zugeklappt={new Set(zugeklappt)}
               onKlappen={klappen}
-              onAblegen={(id, ziel) => verschiebe(id, ziel.ordnerId, '1 Element verschoben.')}
+              onAblegen={(id, ziel) => versuche(() => verschiebe(id, ziel.ordnerId, '1 Element verschoben.'))}
               onAlleGelesen={alleAlsGelesen}
               onFavorit={favoritUmschalten}
               minimiert={ordnerbereichZu}
@@ -477,6 +620,7 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
                 onSortierung={setSortierung}
                 onUmkehren={() => setAbsteigend((a) => !a)}
                 suche={suche}
+                onWeitere={weitere ? weitereLaden : undefined}
               />
               {lesebereich !== 'aus' && (
                 <Lesebereich
@@ -488,7 +632,8 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
                   onAllenAntworten={() => antworte('allen')}
                   onWeiterleiten={() => antworte('weiterleiten')}
                   onLoeschen={() => loesche()}
-                  onAnlage={(name) => nichtImModell(`Anlage «${name}» öffnen`)}
+                  onAnlage={anlage(detail?.id ?? '')}
+                  onBilderLaden={() => setBilderFuer(ausgewaehlt)}
                 />
               )}
             </div>
@@ -506,7 +651,7 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
         elemente={nachrichten.length}
         ungelesen={nachrichten.filter((n) => !n.isRead).length}
         status={status}
-        quelle="Beispieldaten (Modell)"
+        quelle={angemeldet ? SERVER[angemeldet.server].host : 'Beispieldaten (Modell)'}
         lesebereich={lesebereich}
         onLesebereich={setLesebereich}
         zoom={zoom}
@@ -514,7 +659,9 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
       />
       {backstage && eigenes && (
         <Backstage
-          angemeldetAls={{ name: eigenes.name, address: eigenes.address }}
+          angemeldetAls={{ name: eigenes.name, address: angemeldet?.email ?? eigenes.address }}
+          verbunden={angemeldet ? SERVER[angemeldet.server].host : undefined}
+          onAbmelden={desktop ? abmelden : undefined}
           farbschema={farbschema}
           onFarbschema={setFarbschema}
           onZurueck={() => setBackstage(false)}
@@ -533,16 +680,17 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
             onAllenAntworten={() => (antworte('allen', geoeffnet), setGeoeffnet(null))}
             onWeiterleiten={() => (antworte('weiterleiten', geoeffnet), setGeoeffnet(null))}
             onLoeschen={() => (loesche(geoeffnet.id), setGeoeffnet(null))}
-            onAnlage={(name) => nichtImModell(`Anlage «${name}» öffnen`)}
+            onAnlage={anlage(geoeffnet.id)}
           />
         </Fenster>
       )}
       {entwurf && (
         <Verfassen
+          quelle={quelle}
           postfaecher={postfaecher}
           entwurf={entwurf}
-          onSenden={sende}
-          onSchliessen={() => setEntwurf(null)}
+          onGesendet={gesendet}
+          onSchliessen={entwurfZu}
           onHinweis={hinweis}
         />
       )}

@@ -1,15 +1,17 @@
-import { Avatar, Tooltip } from '@fluentui/react-components'
+import { Avatar, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
 import {
   ArrowForward20Regular,
   ArrowReply20Regular,
   ArrowReplyAll20Regular,
+  ChevronDown12Regular,
   Delete20Regular,
+  ImageOff20Regular,
   Document20Regular,
   DocumentPdf20Regular,
   Important16Filled,
   MailRead20Regular,
 } from '@fluentui/react-icons'
-import type { MessageDetail } from '../data/types.ts'
+import type { Anlage, MessageDetail } from '../data/types.ts'
 import { groesse, langzeit } from '../lib/darstellung.ts'
 import { KATEGORIEFARBEN } from './Mailliste.tsx'
 
@@ -23,7 +25,10 @@ interface Props {
   onAllenAntworten: () => void
   onWeiterleiten: () => void
   onLoeschen: () => void
-  onAnlage: (name: string) => void
+  /** Öffnen mit dem zuständigen Programm oder «Speichern unter». */
+  onAnlage: (a: Anlage, speichern: boolean) => void
+  /** Blockierte Bilder dieser Nachricht nachladen. */
+  onBilderLaden?: () => void
   /** Im eigenen Fenster ohne Rahmen um den Kopf. */
   imFenster?: boolean
 }
@@ -124,16 +129,37 @@ export function Lesebereich(p: Props) {
           <div className="lb-datum">{langzeit(new Date(n.receivedAt))}</div>
         </div>
       </div>
+      {n.blockedImages > 0 && p.onBilderLaden && (
+        <button type="button" className="lb-bilder" onClick={p.onBilderLaden}>
+          <ImageOff20Regular />
+          Klicken Sie hier, um Bilder herunterzuladen. Zum Schutz Ihrer Privatsphäre wurde der automatische Download von {n.blockedImages === 1 ? 'einem Bild' : `${n.blockedImages} Bildern`} in dieser Nachricht verhindert.
+        </button>
+      )}
       {n.attachments.length > 0 && (
         <div className="lb-anlagen">
           {n.attachments.map((a) => (
-            <button key={a.id} type="button" className="lb-anlage" onClick={() => p.onAnlage(a.name)} title={a.name}>
-              {a.contentType === 'application/pdf' ? <DocumentPdf20Regular className="pdf" /> : <Document20Regular />}
-              <span className="lb-anlage-text">
-                <span className="lb-anlage-name">{a.name}</span>
-                <span className="lb-anlage-groesse">{groesse(a.size)}</span>
-              </span>
-            </button>
+            <span key={a.id} className="lb-anlage">
+              <button type="button" className="lb-anlage-oeffnen" onClick={() => p.onAnlage(a, false)} title={`${a.name} öffnen`}>
+                {a.contentType === 'application/pdf' ? <DocumentPdf20Regular className="pdf" /> : <Document20Regular />}
+                <span className="lb-anlage-text">
+                  <span className="lb-anlage-name">{a.name}</span>
+                  <span className="lb-anlage-groesse">{groesse(a.size)}</span>
+                </span>
+              </button>
+              <Menu>
+                <MenuTrigger disableButtonEnhancement>
+                  <button type="button" className="lb-anlage-menue" aria-label={`Weitere Aktionen für ${a.name}`}>
+                    <ChevronDown12Regular />
+                  </button>
+                </MenuTrigger>
+                <MenuPopover>
+                  <MenuList>
+                    <MenuItem onClick={() => p.onAnlage(a, false)}>Öffnen</MenuItem>
+                    <MenuItem onClick={() => p.onAnlage(a, true)}>Speichern unter</MenuItem>
+                  </MenuList>
+                </MenuPopover>
+              </Menu>
+            </span>
           ))}
         </div>
       )}

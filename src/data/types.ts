@@ -4,9 +4,8 @@
  * `/api/mailbox-client`). So lässt sich die Beispieldatenquelle später gegen
  * die echte tauschen, ohne dass die Oberfläche etwas merkt.
  *
- * Was das Cockpit heute noch nicht liefert (Kennzeichnung, Kategorien,
- * Unterhaltungen), ist hier als optional markiert und mit `// Etappe 2`
- * vermerkt.
+ * Was das Cockpit heute noch nicht liefert (Kategorien, Unterhaltungen), ist
+ * hier als optional markiert und mit `// Etappe 2` vermerkt.
  */
 
 export interface Mailbox {
@@ -28,11 +27,10 @@ export interface MailFolder {
   parentId: string | null
   ebene: number
   /**
-   * Standardordner nach Graph-Kennung (`inbox`, `drafts` …). Das Cockpit
-   * kennt sie intern, gibt sie aber noch nicht heraus; die Oberfläche
-   * braucht sie für Symbole und Reihenfolge.
+   * Standardordner nach Graph-Kennung (`inbox`, `drafts` …), `null` bei
+   * eigenen Ordnern. Fehlt bei Cockpits vor PR #530.
    */
-  wellKnown?: WellKnownFolder
+  wellKnown?: WellKnownFolder | null
 }
 
 export type WellKnownFolder =
@@ -51,7 +49,7 @@ export interface Adresse {
 
 export type Wichtigkeit = 'low' | 'normal' | 'high'
 
-/** Etappe 2: Graph `flag.flagStatus` */
+/** Graph `flag.flagStatus` */
 export type Kennzeichnung = 'notFlagged' | 'flagged' | 'complete'
 
 export interface MessageSummary {
@@ -64,7 +62,7 @@ export interface MessageSummary {
   hasAttachments: boolean
   preview: string
   importance: Wichtigkeit
-  /** Etappe 2 */
+  /** Fehlt bei Cockpits vor PR #530. */
   flag?: Kennzeichnung
   /** Etappe 2 */
   categories?: string[]
@@ -84,12 +82,4 @@ export interface MessageDetail extends MessageSummary {
   blockedImages: number
   attachments: Anlage[]
   webLink: string | null
-}
-
-export interface NeueNachricht {
-  mailbox: string
-  to: string[]
-  cc: string[]
-  subject: string
-  html: string
 }

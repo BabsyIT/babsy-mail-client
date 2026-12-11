@@ -6,6 +6,7 @@ import {
   MailClock24Regular,
   Print24Regular,
   Settings24Regular,
+  SignOut24Regular,
 } from '@fluentui/react-icons'
 import { useState } from 'react'
 import type { Farbschema } from '../theme.ts'
@@ -14,6 +15,9 @@ type Seite = 'info' | 'drucken' | 'optionen'
 
 interface Props {
   angemeldetAls: { name: string; address: string }
+  /** Welches Cockpit — fehlt im Modell. */
+  verbunden?: string
+  onAbmelden?: () => void
   farbschema: Farbschema
   onFarbschema: (f: Farbschema) => void
   onZurueck: () => void
@@ -25,7 +29,7 @@ interface Props {
  * Die Kontoeinrichtung fehlt mit Absicht: Angemeldet wird über das Cockpit,
  * welche Postfächer jemand sieht, regelt das Cockpit.
  */
-export function Backstage({ angemeldetAls, farbschema, onFarbschema, onZurueck, onHinweis }: Props) {
+export function Backstage({ angemeldetAls, verbunden, onAbmelden, farbschema, onFarbschema, onZurueck, onHinweis }: Props) {
   const [seite, setSeite] = useState<Seite>('info')
   return (
     <div className="backstage" role="dialog" aria-label="Datei" onKeyDown={(e) => e.key === 'Escape' && onZurueck()}>
@@ -60,9 +64,23 @@ export function Backstage({ angemeldetAls, farbschema, onFarbschema, onZurueck, 
               <div>
                 <div className="bs-konto-name">{angemeldetAls.name}</div>
                 <div className="bs-konto-adresse">{angemeldetAls.address}</div>
-                <div className="bs-konto-hinweis">Angemeldet über das Babsy Management Cockpit (Microsoft 365)</div>
+                <div className="bs-konto-hinweis">
+                  Angemeldet über das Babsy Management Cockpit{verbunden ? ` (${verbunden})` : ' (Microsoft 365)'}
+                </div>
               </div>
             </div>
+            {onAbmelden && (
+              <div className="bs-kachel">
+                <button type="button" className="bs-kachel-knopf" onClick={onAbmelden}>
+                  <SignOut24Regular />
+                  <span>Abmelden</span>
+                </button>
+                <div>
+                  <h2>Abmelden</h2>
+                  <p>Meldet Babsy Mail auf diesem Gerät ab. Die Cockpit-App auf Ihrem Telefon bleibt angemeldet.</p>
+                </div>
+              </div>
+            )}
             <div className="bs-kachel">
               <button type="button" className="bs-kachel-knopf" onClick={() => onHinweis('Automatische Antworten kommen mit Etappe 2.')}>
                 <MailClock24Regular />
