@@ -159,6 +159,23 @@ const VORLAGEN: Vorlage[] = [
     text: ['Liebe Leserinnen und Leser', 'In dieser Ausgabe: Tipps für die Feiertage, neue Elternbriefe und unser Weiterbildungsprogramm.'],
     gelesen: true,
   },
+  // Der Anfang des Strangs zum Babysitter-Kurs: Frage und erste Antwort.
+  // Zusammen mit der Antwort oben zeigt die Unterhaltungsansicht drei
+  // Nachrichten aus zwei Ordnern.
+  {
+    mailbox: 'max.muster@babsy.ch', ordner: 'sentitems', vorStunden: 52,
+    von: ['Max Muster', 'max.muster@babsy.ch'], an: ['daniel.frei@babsy.ch'], cc: ['andrea.keller@babsy.ch'],
+    betreff: 'Babysitter-Kurs im Januar – Raum reserviert',
+    text: ['Hoi Daniel', 'Konntest du den Raum im Gemeindezentrum schon reservieren? Das Rote Kreuz fragt nach den Daten.', 'Max'],
+    gelesen: true,
+  },
+  {
+    mailbox: 'max.muster@babsy.ch', ordner: 'inbox', vorStunden: 47,
+    von: ['Andrea Keller', 'andrea.keller@babsy.ch'], an: ['max.muster@babsy.ch', 'daniel.frei@babsy.ch'],
+    betreff: 'AW: Babysitter-Kurs im Januar – Raum reserviert',
+    text: ['Hoi zusammen', 'Der 17. und 24. Januar würden mir passen. Daniel, kannst du das so anfragen?', 'Andrea'],
+    gelesen: true,
+  },
   {
     mailbox: 'max.muster@babsy.ch', ordner: 'sentitems', vorStunden: 4,
     von: ['Max Muster', 'max.muster@babsy.ch'], an: ['andrea.keller@babsy.ch'],
@@ -243,6 +260,9 @@ export function beispielNachrichten(jetzt = new Date()): Record<string, MessageD
       importance: v.wichtig ? 'high' : 'normal',
       flag: v.flag ?? 'notFlagged',
       categories: v.kategorien ?? [],
+      // Wie Graph: Antworten und Weiterleitungen teilen sich den Faden.
+      conversationId: `${v.mailbox}::${v.betreff.replace(/^((AW|WG|RE|FW)\s*:\s*)+/i, '')}`,
+      folderId: ordner,
       html,
       css: '',
       blockedImages: 0,

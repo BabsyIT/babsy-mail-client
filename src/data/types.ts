@@ -4,8 +4,8 @@
  * `/api/mailbox-client`). So lässt sich die Beispieldatenquelle später gegen
  * die echte tauschen, ohne dass die Oberfläche etwas merkt.
  *
- * Was das Cockpit heute noch nicht liefert (Kategorien, Unterhaltungen), ist
- * hier als optional markiert und mit `// Etappe 2` vermerkt.
+ * Was ältere Cockpits noch nicht liefern, ist optional und nennt den PR, mit
+ * dem es dazukam.
  */
 
 export interface Mailbox {
@@ -64,8 +64,12 @@ export interface MessageSummary {
   importance: Wichtigkeit
   /** Fehlt bei Cockpits vor PR #530. */
   flag?: Kennzeichnung
-  /** Etappe 2 */
+  /** Farbkategorien wie in Outlook. Fehlt bei Cockpits vor PR #532. */
   categories?: string[]
+  /** Faden für die Unterhaltungsansicht. Fehlt bei Cockpits vor PR #532. */
+  conversationId?: string | null
+  /** Ordner, in dem die Nachricht liegt. Fehlt bei Cockpits vor PR #532. */
+  folderId?: string | null
 }
 
 export interface Anlage {
