@@ -51,6 +51,10 @@ export interface Handlungen {
   istFavorit: boolean
   zielordner: MailFolder[]
   neueMail: () => void
+  neuerTermin: () => void
+  neueBesprechung: () => void
+  /** Besprechung mit Betreff und Beteiligten der gewählten Mail. */
+  mitBesprechungAntworten: () => void
   antworten: () => void
   allenAntworten: () => void
   weiterleiten: () => void
@@ -98,8 +102,8 @@ export function hauptReiter(h: Handlungen): Reiter[] {
               aktion: h.neueMail, tooltip: 'Neue E-Mail (Strg+N)',
               menu: [
                 { label: 'E-Mail-Nachricht', aktion: h.neueMail },
-                { label: 'Termin', aktion: () => h.nichtImModell('Kalender') },
-                { label: 'Besprechung', aktion: () => h.nichtImModell('Kalender') },
+                { label: 'Termin', aktion: h.neuerTermin },
+                { label: 'Besprechung', aktion: h.neueBesprechung },
                 { label: 'Kontakt', aktion: () => h.nichtImModell('Personen') },
                 { label: 'Aufgabe', aktion: () => h.nichtImModell('Aufgaben') },
               ],
@@ -119,7 +123,7 @@ export function hauptReiter(h: Handlungen): Reiter[] {
             { id: 'antworten', label: 'Antworten', icon: <ArrowReply24Regular />, groesse: 'gross', keytip: 'A', aktion: h.antworten, deaktiviert: ohneAuswahl, tooltip: 'Antworten (Strg+R)' },
             { id: 'allen', label: 'Allen antworten', icon: <ArrowReplyAll24Regular />, groesse: 'gross', keytip: 'E', aktion: h.allenAntworten, deaktiviert: ohneAuswahl, tooltip: 'Allen antworten (Strg+Umschalt+R)' },
             { id: 'weiterleiten', label: 'Weiterleiten', icon: <ArrowForward24Regular />, groesse: 'gross', keytip: 'W', aktion: h.weiterleiten, deaktiviert: ohneAuswahl, tooltip: 'Weiterleiten (Strg+F)' },
-            { id: 'besprechung', label: 'Besprechung', icon: <CalendarAdd24Regular />, groesse: 'klein', aktion: () => h.nichtImModell('Kalender'), deaktiviert: ohneAuswahl, nurKlassisch: true },
+            { id: 'besprechung', label: 'Besprechung', icon: <CalendarAdd24Regular />, groesse: 'klein', aktion: h.mitBesprechungAntworten, deaktiviert: ohneAuswahl, nurKlassisch: true, tooltip: 'Mit Besprechung antworten' },
           ],
         },
         {

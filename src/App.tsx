@@ -22,9 +22,16 @@ import { Statusleiste } from './components/Statusleiste.tsx'
 import { Titelleiste } from './components/Titelleiste.tsx'
 import { Anmeldung } from './components/Anmeldung.tsx'
 import { Verfassen, type OffenerEntwurf } from './components/Verfassen.tsx'
+import { Kalenderansicht } from './components/kalender/Kalenderansicht.tsx'
+import { TerminFenster } from './components/kalender/TerminFenster.tsx'
+import { Erinnerungen } from './components/kalender/Erinnerungen.tsx'
+import { Einladungsleiste } from './components/kalender/Einladungsleiste.tsx'
+import { kalenderReiter } from './components/kalender/kalenderReiter.tsx'
+import { useKalender } from './components/kalender/useKalender.ts'
+import { Beispielkalender, CockpitKalender, type KalenderQuelle } from './data/kalenderquelle.ts'
 import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
 import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.ts'
-import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
+import type { Anlage, Einladung, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
 import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
 import { istMac, useGemerkt, useKategorien, useSchema } from './lib/einstellungen.ts'
 import { alleKategorien, FILTERNAMEN, kategorieUmschalten, type Kategorie, type MailFilter } from './lib/mailansicht.ts'
@@ -67,6 +74,10 @@ export function App() {
           })
         : new Beispielquelle(),
     [desktop],
+  )
+  const kalenderQuelle: KalenderQuelle = useMemo(
+    () => (quelle instanceof CockpitQuelle ? new CockpitKalender(quelle) : new Beispielkalender()),
+    [quelle],
   )
   const bereit = !desktop || !!angemeldet
 
@@ -148,6 +159,11 @@ export function App() {
   const [tastenhilfe, setTastenhilfe] = useState(false)
   const [keytips, setKeytips] = useState<KeytipStufe>(null)
   const sucheRef = useRef<HTMLInputElement>(null)
+
+  // ── Kalender ─────────────────────────────────────────────────
+  // Läuft immer mit: Erinnerungen kommen auch, während die E-Mail offen ist.
+  const k = useKalender({ quelle: kalenderQuelle, postfaecher, bereit, aktiv: modul === 'kalender', versuche, hinweis, jetzt })
+  const [einladung, setEinladung] = useState<Einladung | null>(null)
 
   const neuLaden = useCallback(() => setStand((s) => s + 1), [])
 
@@ -275,6 +291,34 @@ export function App() {
       aktiv = false
     }
   }, [ausgewaehlt, auswahl.mailbox, bilderFuer, bereit, quelle])
+
+  // Besprechungsanfrage im Lesebereich: den Termin dazu holen, für Zusagen/Ablehnen.
+  useEffect(() => {
+    setEinladung(null)
+    if (!detail?.einladung || !bereit) return
+    let aktiv = true
+    kalenderQuelle
+      .einladung(auswahl.mailbox, detail.id)
+      .then((e) => aktiv && setEinladung(e))
+      .catch(() => {})
+    return () => {
+      aktiv = false
+    }
+  }, [detail, auswahl.mailbox, bereit, kalenderQuelle])
+
+  const einladungBeantworten = (a: 'accept' | 'tentativelyAccept' | 'decline') =>
+    einladung?.termin &&
+    versuche(async () => {
+      await kalenderQuelle.antworten(auswahl.mailbox, einladung.termin!.id, a, '', true)
+      hinweis({ accept: 'Zugesagt.', tentativelyAccept: 'Mit Vorbehalt zugesagt.', decline: 'Abgelehnt.' }[a])
+      setEinladung({ ...einladung, termin: a === 'decline' ? null : { ...einladung.termin!, meineAntwort: a === 'accept' ? 'accepted' : 'tentativelyAccepted' } })
+      k.neuLaden()
+    })
+
+  const zumTermin = () => {
+    if (einladung?.termin) k.geheZu(new Date(einladung.termin.beginn))
+    setModul('kalender')
+  }
 
   const ordnerListe = ordnerJe[auswahl.mailbox] ?? []
   const aktuellerOrdner = ordnerListe.find((o) => o.id === auswahl.ordnerId)
@@ -541,7 +585,7 @@ export function App() {
 
   const nichtImModell = (was: string) => hinweis(`${was}: kommt in einer späteren Etappe.`)
 
-  const reiterListe: Reiter[] = hauptReiter({
+  const mailReiter: Reiter[] = hauptReiter({
     hatAuswahl: !!ausgewaehlt,
     istGelesen: gewaehlteZusammenfassung?.isRead ?? true,
     flag: gewaehlteZusammenfassung?.flag ?? 'notFlagged',
@@ -552,6 +596,19 @@ export function App() {
     istFavorit: favoriten.includes(auswahl.ordnerId),
     zielordner: ordnerListe.filter((o) => o.id !== auswahl.ordnerId),
     neueMail,
+    neuerTermin: () => k.neu(false),
+    neueBesprechung: () => k.neu(true),
+    mitBesprechungAntworten: () => {
+      if (!detail) return
+      const ich = eigenes?.address.toLowerCase()
+      const adressen = [detail.from?.address, ...detail.toRecipients, ...detail.ccRecipients].filter(
+        (a): a is string => !!a && a.toLowerCase() !== ich && a.toLowerCase() !== auswahl.mailbox.toLowerCase(),
+      )
+      k.neu(true, undefined, {
+        betreff: detail.subject.replace(/^((AW|WG|RE|FW)\s*:\s*)+/i, ''),
+        teilnehmende: [...new Set(adressen.map((a) => a.toLowerCase()))].map((address) => ({ address, art: 'required' as const })),
+      })
+    },
     antworten: () => antworte('antworten'),
     allenAntworten: () => antworte('allen'),
     weiterleiten: () => antworte('weiterleiten'),
@@ -582,6 +639,19 @@ export function App() {
     tastenkombinationen: () => setTastenhilfe(true),
     nichtImModell,
   })
+  const reiterListe: Reiter[] =
+    modul === 'kalender'
+      ? [
+          ...kalenderReiter(k, {
+            ordnerbereichZu,
+            ordnerbereichUmschalten: () => setOrdnerbereichZu((z) => !z),
+            aktualisieren: () => (k.kalenderNeu(), k.neuLaden()),
+          }),
+          ...mailReiter.filter((r) => r.id === 'hilfe'),
+        ]
+      : mailReiter
+  // Gibt es den gewählten Reiter im anderen Modul nicht, gilt «Start».
+  const aktiverReiter = reiterListe.some((r) => r.id === reiter) ? reiter : 'start'
 
   // ── Tastatur ─────────────────────────────────────────────────
   // Die Handler ändern sich mit jedem Rendern; über eine Referenz bleibt der
@@ -589,7 +659,7 @@ export function App() {
   const tasten = useRef<(e: KeyboardEvent) => void>(() => {})
   const nurAlt = useRef(false)
   tasten.current = (e: KeyboardEvent) => {
-    if (backstage || entwurf || geoeffnet) return
+    if (backstage || entwurf || geoeffnet || k.offen || k.serienfrage) return
     const strg = istMac ? e.metaKey : e.ctrlKey
     const taste = e.key.length === 1 ? e.key.toUpperCase() : e.key
 
@@ -620,12 +690,27 @@ export function App() {
 
     if (taste === 'F9') return e.preventDefault(), sendenEmpfangen()
     if (strg && taste === 'E') return e.preventDefault(), sucheRef.current?.focus()
-    if (strg && !e.shiftKey && taste === 'N') return e.preventDefault(), neueMail()
+    if (strg && !e.shiftKey && taste === 'N') return e.preventDefault(), modul === 'kalender' ? k.neu(false) : neueMail()
     if (strg && ['1', '2', '3', '4'].includes(taste)) {
       e.preventDefault()
       return setModul((['mail', 'kalender', 'personen', 'aufgaben'] as Modul[])[Number(taste) - 1])
     }
     if (istEingabe(e.target)) return
+
+    if (modul === 'kalender') {
+      // Wie Outlook: Strg+N Termin, Strg+Umschalt+Q Besprechung, Strg+Alt+1…4 Ansicht.
+      if (strg && e.shiftKey && taste === 'Q') return e.preventDefault(), k.neu(true)
+      if (strg && e.altKey && ['1', '2', '3', '4'].includes(taste)) {
+        e.preventDefault()
+        return k.setAnsicht((['tag', 'arbeitswoche', 'woche', 'monat'] as const)[Number(taste) - 1])
+      }
+      if (taste === 'Delete' && k.gewaehlterTermin) return e.preventDefault(), k.loeschenGewaehlt()
+      if (taste === 'Enter' && k.gewaehlterTermin) return e.preventDefault(), k.oeffnen(k.gewaehlterTermin)
+      if (taste === 'Enter' && k.zeitwahl) return e.preventDefault(), k.neu(false)
+      if ((taste === 'ArrowLeft' || taste === 'ArrowRight') && e.altKey) return e.preventDefault(), k.blaettern(taste === 'ArrowLeft' ? -1 : 1)
+      if (taste === 'Escape') return k.setAusgewaehlt(null), k.setZeitwahl(null)
+      return
+    }
 
     if (strg && e.shiftKey && taste === 'R') return e.preventDefault(), antworte('allen')
     if (strg && taste === 'R') return e.preventDefault(), antworte('antworten')
@@ -674,7 +759,9 @@ export function App() {
   }, [])
 
   // ── Darstellung ──────────────────────────────────────────────
-  const titel = aktuellerOrdner
+  const titel = modul === 'kalender'
+    ? `Kalender – ${eigenes?.address ?? ''} – Babsy Mail`
+    : aktuellerOrdner
     ? `${aktuellerOrdner.displayName} – ${aktuelleBox?.eigenes ? aktuelleBox.address : (aktuelleBox?.name ?? '')} – Babsy Mail`
     : 'Babsy Mail'
 
@@ -720,7 +807,7 @@ export function App() {
       />
       <Menueband
         reiter={reiterListe}
-        aktiv={reiter}
+        aktiv={aktiverReiter}
         onReiter={setReiter}
         datei={{ label: 'Datei', keytip: 'D', aktion: () => setBackstage(true) }}
         layout={menuebandLayout}
@@ -802,22 +889,42 @@ export function App() {
                   onLoeschen={() => loesche()}
                   onAnlage={anlage(detail?.id ?? '')}
                   onBilderLaden={() => setBilderFuer(ausgewaehlt)}
+                  zusatz={
+                    einladung && (
+                      <Einladungsleiste
+                        einladung={einladung}
+                        onAntworten={einladungBeantworten}
+                        onEntfernen={() =>
+                          einladung.termin &&
+                          versuche(async () => {
+                            await kalenderQuelle.loeschen(auswahl.mailbox, einladung.termin!.id)
+                            hinweis('Aus dem Kalender entfernt.')
+                            setEinladung({ ...einladung, termin: null })
+                            k.neuLaden()
+                          })
+                        }
+                        onKalender={zumTermin}
+                      />
+                    )
+                  }
                 />
               )}
             </div>
           </>
+        ) : modul === 'kalender' ? (
+          <Kalenderansicht k={k} postfaecher={postfaecher} kategorien={kategorien} jetzt={jetzt} ordnerbereichZu={ordnerbereichZu} />
         ) : (
           <div className="modul-platzhalter">
             <h1>{{ kalender: 'Kalender', personen: 'Personen', aufgaben: 'Aufgaben', mail: '' }[modul]}</h1>
             <p>
-              Kommt mit Etappe {modul === 'kalender' ? 3 : 4}. Zurück zur E-Mail mit Strg+1.
+              Kommt mit Etappe 4. Zurück zur E-Mail mit Strg+1.
             </p>
           </div>
         )}
       </div>
       <Statusleiste
-        elemente={nachrichten.length}
-        ungelesen={nachrichten.filter((n) => !n.isRead).length}
+        elemente={modul === 'kalender' ? k.termine.length : nachrichten.length}
+        ungelesen={modul === 'kalender' ? 0 : nachrichten.filter((n) => !n.isRead).length}
         status={status}
         quelle={angemeldet ? SERVER[angemeldet.server].host : 'Beispieldaten (Modell)'}
         lesebereich={lesebereich}
@@ -905,6 +1012,51 @@ export function App() {
           onSchliessen={() => setKategorienOffen(false)}
         />
       )}
+      {k.offen && (
+        <TerminFenster
+          key={k.offen.termin?.id ?? 'neu'}
+          offen={k.offen}
+          quelle={kalenderQuelle}
+          kategorien={kategorien}
+          onSpeichern={k.speichern}
+          onLoeschen={(o, kommentar) => o.termin && k.loeschen({ ...o.termin, mailbox: o.mailbox }, kommentar)}
+          onAntworten={(o, a, kommentar, senden) => o.termin && k.antworten(o.mailbox, o.termin, a, kommentar, senden)}
+          onSchliessen={() => k.setOffen(null)}
+        />
+      )}
+      {k.serienfrage && (
+        <Fenster
+          titel={k.serienfrage.zweck === 'oeffnen' ? 'Serienelement öffnen' : 'Serienelement löschen'}
+          onSchliessen={() => k.setSerienfrage(null)}
+          breite={420}
+          hoehe={220}
+        >
+          <SerienFrage
+            text={`«${k.serienfrage.termin.betreff}» ist ein Serienelement. Möchten Sie nur dieses Vorkommen oder die ganze Serie ${k.serienfrage.zweck === 'oeffnen' ? 'öffnen' : 'löschen'}?`}
+            onWahl={(serie) => {
+              const f = k.serienfrage!
+              k.setSerienfrage(null)
+              if (f.zweck === 'oeffnen') k.oeffnen(f.termin, serie)
+              else void k.loeschen(f.termin, '', serie)
+            }}
+            onAbbrechen={() => k.setSerienfrage(null)}
+          />
+        </Fenster>
+      )}
+      {k.erinnerungen.length > 0 && !k.offen && (
+        <Erinnerungen
+          liste={k.erinnerungen}
+          jetzt={jetzt}
+          onOeffnen={(e) => {
+            setModul('kalender')
+            k.geheZu(new Date(e.termin.beginn))
+            const eintrag = k.eintraege.find((x) => x.mailbox === eigenes?.address && x.kalender.standard)
+            if (eintrag) k.oeffnen({ ...e.termin, schluessel: eintrag.schluessel, mailbox: eintrag.mailbox, farbe: eintrag.farbe }, false)
+          }}
+          onSchliessen={k.erinnerungSchliessen}
+          onZurueckstellen={k.erinnerungZurueckstellen}
+        />
+      )}
       {tastenhilfe && (
         <Fenster titel="Tastenkombinationen" onSchliessen={() => setTastenhilfe(false)} breite={520} hoehe={520}>
           <table className="tastenhilfe">
@@ -923,6 +1075,10 @@ export function App() {
                 ['F9', 'Alle Ordner senden/empfangen'],
                 ['Strg+Z', 'Rückgängig'],
                 ['Strg+1 … 4', 'E-Mail, Kalender, Personen, Aufgaben'],
+                ['Strg+N (Kalender)', 'Neuer Termin'],
+                ['Strg+Umschalt+Q', 'Neue Besprechung'],
+                ['Strg+Alt+1 … 4', 'Tag, Arbeitswoche, Woche, Monat'],
+                ['Alt+← / Alt+→', 'Zurück / weiter im Kalender'],
                 ['Alt', 'Zugriffstasten im Menüband einblenden'],
                 ['Strg+Eingabe / Alt+S', 'Senden (im Verfassen-Fenster)'],
               ].map(([k, w]) => (
@@ -939,5 +1095,29 @@ export function App() {
       )}
       </div>
     </FluentProvider>
+  )
+}
+
+/** «Nur dieses Vorkommen» oder «Die ganze Serie» — die Rückfrage aus Outlook. */
+function SerienFrage({ text, onWahl, onAbbrechen }: { text: string; onWahl: (serie: boolean) => void; onAbbrechen: () => void }) {
+  const [serie, setSerie] = useState(false)
+  return (
+    <div className="serienfrage">
+      <p>{text}</p>
+      <label>
+        <input type="radio" checked={!serie} onChange={() => setSerie(false)} /> Nur dieses Vorkommen
+      </label>
+      <label>
+        <input type="radio" checked={serie} onChange={() => setSerie(true)} /> Die ganze Serie
+      </label>
+      <div className="sf-knoepfe">
+        <button type="button" className="tf-haupt" onClick={() => onWahl(serie)}>
+          OK
+        </button>
+        <button type="button" onClick={onAbbrechen}>
+          Abbrechen
+        </button>
+      </div>
+    </div>
   )
 }

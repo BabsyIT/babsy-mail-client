@@ -20,7 +20,8 @@ interface Antwort {
 export class CockpitQuelle implements MailQuelle {
   constructor(private beiAbmeldung: () => void) {}
 
-  private async anfrage<T>(methode: string, pfad: string, abfrage: Record<string, string | number | boolean | undefined> = {}, rumpf?: unknown): Promise<T> {
+  /** Auch für den Kalender (`CockpitKalender`), der dieselbe Sitzung und Fehlerbehandlung braucht. */
+  async anfrage<T>(methode: string, pfad: string, abfrage: Record<string, string | number | boolean | undefined> = {}, rumpf?: unknown): Promise<T> {
     const q = new URLSearchParams()
     for (const [k, v] of Object.entries(abfrage)) if (v !== undefined && v !== '') q.set(k, String(v))
     const voll = `/api/mailbox-client${pfad}${q.size ? `?${q}` : ''}`

@@ -86,4 +86,115 @@ export interface MessageDetail extends MessageSummary {
   blockedImages: number
   attachments: Anlage[]
   webLink: string | null
+  /** Besprechungsnachricht (Einladung, Absage, Antwort). Fehlt bei Cockpits vor PR #538. */
+  einladung?: boolean
+}
+
+// ── Kalender ─────────────────────────────────────────────────────
+// Deckungsgleich mit `api/src/lib/services/postfach-kalender.ts` (PR #538).
+// Zeiten sind Wandzeit in der Schweizer Zeitzone, ohne Versatz:
+// `2026-12-14T09:00:00`. Ganztägige Termine enden um Mitternacht des
+// Folgetags (Ende ausschliesslich), wie in Graph.
+
+export type AnzeigenAls = 'free' | 'tentative' | 'busy' | 'oof' | 'workingElsewhere' | 'unknown'
+export type Teilnahmeart = 'required' | 'optional' | 'resource'
+export type Antwortstatus = 'none' | 'organizer' | 'tentativelyAccepted' | 'accepted' | 'declined' | 'notResponded'
+export type Terminart = 'singleInstance' | 'occurrence' | 'exception' | 'seriesMaster'
+export type Wochentag = 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday'
+
+export interface Teilnehmer extends Adresse {
+  art: Teilnahmeart
+  antwort: Antwortstatus
+}
+
+/** Serienmuster mit den Feldnamen von Graph (`patternedRecurrence`). */
+export interface Serie {
+  pattern: {
+    type: 'daily' | 'weekly' | 'absoluteMonthly' | 'relativeMonthly' | 'absoluteYearly' | 'relativeYearly'
+    interval: number
+    daysOfWeek?: Wochentag[]
+    dayOfMonth?: number
+    month?: number
+    index?: 'first' | 'second' | 'third' | 'fourth' | 'last'
+    firstDayOfWeek?: string
+  }
+  range: {
+    type: 'endDate' | 'noEnd' | 'numbered'
+    startDate: string
+    endDate?: string
+    numberOfOccurrences?: number
+  }
+}
+
+export interface Termin {
+  id: string
+  betreff: string
+  beginn: string
+  ende: string
+  ganztaegig: boolean
+  ort: string
+  organisator: Adresse | null
+  istOrganisator: boolean
+  teilnehmende: Teilnehmer[]
+  anzeigenAls: AnzeigenAls
+  privat: boolean
+  kategorien: string[]
+  onlineBesprechung: boolean
+  teamsLink: string | null
+  art: Terminart
+  serieId: string | null
+  serie: Serie | null
+  meineAntwort: Antwortstatus
+  /** Minuten vor Beginn; null = keine Erinnerung. */
+  erinnerung: number | null
+  vorschau: string
+  abgesagt: boolean
+  /** Nur beim einzelnen Termin (`GET /calendar/events/:id`), HTML. */
+  text?: string
+}
+
+export interface Kalender {
+  id: string
+  name: string
+  farbe: string | null
+  standard: boolean
+  bearbeitbar: boolean
+}
+
+export interface TerminEingabe {
+  betreff: string
+  beginn: string
+  ende: string
+  ganztaegig: boolean
+  ort: string
+  text: string
+  teilnehmende: { address: string; name?: string; art: Teilnahmeart }[]
+  onlineBesprechung: boolean
+  anzeigenAls: AnzeigenAls
+  privat: boolean
+  kategorien: string[]
+  erinnerung: number | null
+  serie: Serie | null
+}
+
+export type Einladungsantwort = 'accept' | 'tentativelyAccept' | 'decline'
+
+export interface Verfuegbarkeit {
+  adresse: string
+  /** Ein Zeichen je 30 Minuten: 0 frei, 1 mit Vorbehalt, 2 gebucht, 3 abwesend, 4 anderswo. */
+  ansicht: string
+  fehler: string | null
+}
+
+export type Besprechungsnachricht =
+  | 'meetingRequest'
+  | 'meetingCancelled'
+  | 'meetingAccepted'
+  | 'meetingTenativelyAccepted'
+  | 'meetingDeclined'
+  | 'none'
+
+export interface Einladung {
+  art: Besprechungsnachricht
+  termin: Termin | null
 }

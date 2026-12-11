@@ -16,7 +16,9 @@ Guidelines. Daten kommen aus dem Management Cockpit
   `#a71a80`, Hellmint `#89cdd3`. Text auf Mint immer auf Mint-600 `#00808b`
   (Kontrast). Schrift Calibri, Ersatz Carlito (mitgeliefert).
 - **Datentypen** in `src/data/types.ts` bleiben deckungsgleich mit
-  `api/src/lib/services/mailbox.service.ts` im Cockpit.
+  `api/src/lib/services/mailbox.service.ts` im Cockpit, die Kalendertypen mit
+  `api/src/lib/services/postfach-kalender.ts`. Kalenderzeiten sind Schweizer
+  Wandzeit ohne Versatz (`2026-12-14T09:00:00`), nie UTC.
 - **Fremdes HTML** (Mailtexte, Zitate) nur in einem `iframe` mit `sandbox`
   ohne `allow-scripts` — nie mit `dangerouslySetInnerHTML`. Der Schreibbereich
   im Verfassen-Fenster hat zusätzlich `allow-same-origin` (zum Formatieren und

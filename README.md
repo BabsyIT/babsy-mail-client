@@ -35,9 +35,15 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 | **Modell** ✅ | Outlook-2024-Oberfläche in Babsy-Farben, Beispieldaten, Tastenkürzel, KeyTips, Verfassen, Backstage, Farbschemata |
 | **1** ✅ | Anmeldung (Passkey, Sicherheitsschlüssel), Daten aus `/api/mailbox-client`, Verfassen über Entwürfe mit automatischem Sichern, Anlagen öffnen, speichern und anfügen, eigene Fenster für Lesen und Verfassen, Menüband-Überlauf |
 | 2 ✅ | Mail vollständig: Unterhaltungen, Kategorien (Liste im Postfach), Filter, Regeln, Abwesenheitsnotiz — braucht Cockpit-PRs #532 und #533 |
-| 3 | Kalender |
+| 3 ✅ | Kalender: Tag, Arbeitswoche, Woche, Monat, Datumsnavigator, eigene und geteilte Kalender übereinander, Termine anlegen, ändern, verschieben (Ziehen) und löschen, Besprechungen mit Teams, Zusagen/Ablehnen auch aus der Einladungsmail, Serien, Erinnerungen, Terminplanung mit Frei/Gebucht — braucht Cockpit-PR #538 |
 | 4 | Personen und Aufgaben |
 | 5 | Offline, Benachrichtigungen, signierte Installer |
+
+## Kalender
+
+Der eigene Kalender läuft im Cockpit mit dem Token der Person, die Kalender der geteilten Postfächer mit dem Anwendungsrecht `Calendars.ReadWrite` des Cockpits, nach der Prüfung des Vollzugriffs. Zeiten gehen als Schweizer Wandzeit (`W. Europe Standard Time`) hin und her, damit Serien die Sommerzeit überstehen.
+
+Erinnerungen kommen aus dem Standardkalender des eigenen Postfachs, solange Babsy Mail läuft — auch wenn gerade die E-Mail offen ist. «Schliessen» und «Erneut erinnern» merkt sich das Programm lokal.
 
 ## Anmeldung
 
