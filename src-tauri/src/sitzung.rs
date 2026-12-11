@@ -15,16 +15,17 @@ const KONTO: &str = "cockpit-sitzung";
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Server {
-    Test,
     Prod,
 }
 
 impl Server {
-    /// Nur diese zwei Ziele. Eine frei eingegebene Adresse bekäme das Token
-    /// mitgeschickt — das soll nicht möglich sein.
+    /// Nur das produktive Cockpit. Das Testsystem wechselt mit jedem Push auf
+    /// `dev` — ein Mailprogramm für den Alltag soll nicht darauf laufen. Eine
+    /// frei eingegebene Adresse bekäme das Token mitgeschickt, darum ist das
+    /// Ziel fest. Eine früher gespeicherte Sitzung fürs Testsystem lässt sich
+    /// nicht mehr lesen; dann erscheint einfach die Anmeldung.
     pub fn basis(self) -> &'static str {
         match self {
-            Server::Test => "https://cockpit.test.babsy.ch",
             Server::Prod => "https://cockpit.babsy.ch",
         }
     }

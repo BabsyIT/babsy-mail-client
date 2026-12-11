@@ -29,6 +29,10 @@ Guidelines. Daten kommen aus dem Management Cockpit
   `?fenster=lesen|verfassen`, haben eine eigene Datenquelle und melden
   Änderungen mit `meldeAenderung` ans Hauptfenster. Ihre Namen folgen den
   Mustern `lesen-*` / `verfassen-*` aus `capabilities/default.json`.
+- **Nur das produktive Cockpit** (`cockpit.babsy.ch`), kein Testsystem.
+  Braucht das Programm eine neue Cockpit-Route, muss sie erst in `main`
+  sein — bis dahin mit verständlichem Hinweis zurückfallen (siehe 404 in
+  `src/data/cockpit.ts`).
 - **Abmelden löscht nur das lokale Token**, nicht die Sitzung im Cockpit —
   die teilt sich das Programm mit der Cockpit-App auf dem Telefon.
 
