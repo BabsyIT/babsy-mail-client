@@ -9,6 +9,17 @@ arbeitet mit dem eigenen Postfach und den geteilten Postfächern aus dem Babsy M
 
 ---
 
+![Hauptfenster](docs/bilder/hauptfenster.png)
+
+<details>
+<summary>Weitere Ansichten: Allen antworten, Farbschema Dunkelgrau</summary>
+
+![Allen antworten im eigenen Fenster](docs/bilder/antworten.png)
+
+![Farbschema Dunkelgrau mit dem geteilten Postfach administration@](docs/bilder/dunkelgrau.png)
+
+</details>
+
 ## Worum es geht
 
 Im Verein arbeiten viele Menschen mit mehreren geteilten Postfächern (`administration@`, `finanzen@`, `hr@` …). Ins echte Outlook lassen sich die nicht zuverlässig per Skript einhängen, und unter Linux und auf dem Mac gar nicht (siehe `memory/shared-mailboxes-endanwender.md` im Cockpit). Babsy Mail zeigt alle Postfächer, auf die jemand im Cockpit Vollzugriff hat, in einem Programm — mit der Bedienung, die alle aus Outlook kennen: Menüband, Ordnerbereich, Mailliste, Lesebereich, Tastenkürzel.
