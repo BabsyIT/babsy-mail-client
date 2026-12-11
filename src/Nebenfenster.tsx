@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { EigenesFenster } from './components/EigenesFenster.tsx'
 import { Lesebereich } from './components/Lesebereich.tsx'
 import { Verfassen } from './components/Verfassen.tsx'
-import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
+import { Abgemeldet, CockpitQuelle, Offline } from './data/cockpit.ts'
+import { lokaleId } from './lib/offline.ts'
 import { adressbuchLader } from './data/adressbuch.ts'
 import { CockpitPersonen } from './data/personenquelle.ts'
 import type { EntwurfArt, MailQuelle } from './data/quelle.ts'
@@ -50,10 +51,19 @@ const neueQuelle = (): MailQuelle => new CockpitQuelle(() => void fensterAktione
 
 const meldung = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** Antwort oder Weiterleitung: Entwurf anlegen, dann ein Verfassen-Fenster dafür. */
+/**
+ * Antwort oder Weiterleitung: Entwurf anlegen, dann ein Verfassen-Fenster
+ * dafür. Ohne Verbindung entsteht ein lokaler Entwurf; gesendet wandert er in
+ * den Postausgang.
+ */
 export async function verfassenImFenster(quelle: MailQuelle, mailbox: string, art: EntwurfArt, bezugId?: string) {
-  const id = await quelle.entwurfAnlegen(mailbox, art, bezugId)
-  await oeffneFenster('verfassen', { mailbox, id, art })
+  try {
+    const id = await quelle.entwurfAnlegen(mailbox, art, bezugId)
+    await oeffneFenster('verfassen', { mailbox, id, art })
+  } catch (e) {
+    if (!(e instanceof Offline)) throw e
+    await oeffneFenster('verfassen', { mailbox, id: lokaleId(), art, ...(bezugId ? { bezugId } : {}) })
+  }
 }
 
 export function LeseFenster({ mailbox, id }: { mailbox: string; id: string }) {
@@ -124,11 +134,11 @@ export function LeseFenster({ mailbox, id }: { mailbox: string; id: string }) {
   )
 }
 
-export function VerfassenFenster({ mailbox, id, art }: { mailbox: string; id: string; art: EntwurfArt }) {
+export function VerfassenFenster({ mailbox, id, art, bezugId }: { mailbox: string; id: string; art: EntwurfArt; bezugId?: string }) {
   const { toasterId, hinweis } = useHinweis()
   const quelle = useMemo(neueQuelle, [])
   const [postfaecher, setPostfaecher] = useState<Mailbox[]>([])
-  const entwurf = useMemo(() => ({ mailbox, id, art }), [mailbox, id, art])
+  const entwurf = useMemo(() => ({ mailbox, id, art, bezugId }), [mailbox, id, art, bezugId])
   const adressbuch = useMemo(() => adressbuchLader(new CockpitPersonen(quelle as CockpitQuelle)), [quelle])
 
   useEffect(() => {
@@ -143,8 +153,11 @@ export function VerfassenFenster({ mailbox, id, art }: { mailbox: string; id: st
         entwurf={entwurf}
         postfaecher={postfaecher}
         adressbuch={adressbuch}
-        onGesendet={async (von) => {
-          await meldeAenderung({ hinweis: `Nachricht gesendet (von ${von}).` })
+        onGesendet={async (von, wartet) => {
+          await meldeAenderung({
+            hinweis: wartet ? 'Keine Verbindung: Die Nachricht liegt im Postausgang und geht raus, sobald das Cockpit wieder antwortet.' : `Nachricht gesendet (von ${von}).`,
+            postausgang: wartet,
+          })
           await fensterAktionen.zerstoeren()
         }}
         onSchliessen={async (gespeichert) => {

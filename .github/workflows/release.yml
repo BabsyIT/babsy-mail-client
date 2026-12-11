@@ -7,8 +7,20 @@ name: Release
 # Version vergeben, bricht der Lauf ab — dann vor dem Überführen nach `main`
 # die Version erhöhen.
 #
-# Ablauf: erst ein Entwurf, dann bauen alle drei Systeme hinein, zuletzt wird
-# er veröffentlicht. So sieht niemand ein Release, dem noch Installer fehlen.
+# Ablauf: erst ein Entwurf, dann bauen alle Systeme hinein, zuletzt kommt
+# latest.json dazu und er wird veröffentlicht. So sieht niemand ein Release,
+# dem noch Installer fehlen — und kein installiertes Programm ein Update, das
+# es nicht laden kann.
+#
+# Signaturen:
+# - Updates: immer, mit TAURI_SIGNING_PRIVATE_KEY(_PASSWORD). Das Programm
+#   nimmt nur Updates an, die zum öffentlichen Schlüssel in tauri.conf.json
+#   passen.
+# - macOS (Developer ID + Beglaubigung): sobald die APPLE_*-Secrets gesetzt
+#   sind, sonst unsigniert. Siehe README, «Signieren».
+# - Windows: vorerst unsigniert (Entscheid 11.12.2026).
+#
+# Eigene Läufer: wie in build.yml über die Repo-Variable EIGENE_LAEUFER=ja.
 
 on:
   push:
@@ -66,8 +78,11 @@ jobs:
           | Windows | `Babsy.Mail_…_x64-setup.exe` (oder `.msi`) |
           | macOS (Apple-Chip und Intel) | `Babsy.Mail_…_universal.dmg` |
           | Linux | `.deb` (Debian, Ubuntu), `.rpm` (Fedora) oder `.AppImage` |
+          | Linux ARM64 | `…_arm64.deb`, `…aarch64.rpm` oder `…_aarch64.AppImage` (falls vorhanden) |
 
-          Die Installer sind noch nicht signiert. Windows zeigt beim ersten Start «Der Computer wurde durch Windows geschützt» → *Weitere Informationen* → *Trotzdem ausführen*. macOS: Programm mit Rechtsklick → *Öffnen*.
+          Einmal installiert, aktualisiert sich Babsy Mail selbst (unter Linux die AppImage-, deb- und rpm-Fassung).
+
+          Windows ist noch nicht signiert: Beim ersten Start zeigt es «Der Computer wurde durch Windows geschützt» → *Weitere Informationen* → *Trotzdem ausführen*. Ist macOS noch nicht signiert: Programm mit Rechtsklick → *Öffnen*.
           TEXT
           )"
           echo "release_id=$(gh release view "v$VERSION" --json databaseId -q .databaseId)" >> "$GITHUB_OUTPUT"
@@ -82,15 +97,15 @@ jobs:
       matrix:
         include:
           - name: linux
-            os: ubuntu-22.04
+            os: '"ubuntu-22.04"'
             args: ''
           - name: windows
-            os: windows-latest
+            os: '"windows-latest"'
             args: ''
           - name: macos
-            os: macos-latest
+            os: ${{ vars.EIGENE_LAEUFER == 'ja' && '["self-hosted","macOS","mac-mini"]' || '"macos-latest"' }}
             args: '--target universal-apple-darwin'
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ fromJSON(matrix.os) }}
     steps:
       - uses: actions/checkout@v5
 
@@ -115,17 +130,101 @@ jobs:
 
       - run: npm ci
 
+      # Nur wenn die Secrets da sind: Ein leeres APPLE_CERTIFICATE liesse
+      # Tauri das Signieren versuchen und scheitern.
+      - name: Apple-Signatur bereitstellen
+        if: matrix.name == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "Keine Apple-Secrets: macOS bleibt unsigniert."
+            exit 0
+          fi
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            { echo "$v<<ENDE_$v"; printenv "$v"; echo "ENDE_$v"; } >> "$GITHUB_ENV"
+          done
+          echo "macOS wird signiert und beglaubigt."
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.entwurf.outputs.release_id }}
-          args: ${{ matrix.args }}
+          # tauri.release.conf.json schaltet die signierten Update-Dateien ein.
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          # latest.json entsteht erst im letzten Schritt, wenn alle fertig sind.
+          includeUpdaterJson: false
+
+  bauen-arm:
+    needs: entwurf
+    if: vars.EIGENE_LAEUFER == 'ja'
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Systempakete für Tauri
+        run: |
+          pakete="libwebkit2gtk-4.1-dev librsvg2-dev patchelf libdbus-1-dev"
+          if pkg-config --exists webkit2gtk-4.1 librsvg-2.0 dbus-1 && command -v patchelf >/dev/null; then
+            echo "Alles da."
+          elif sudo -n true 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y $pakete
+          else
+            echo "::error::Auf dem Läufer fehlen Pakete und sudo ist nicht erlaubt. Einmal installieren: sudo apt-get install -y $pakete"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.entwurf.outputs.release_id }}
+          args: --config src-tauri/tauri.release.conf.json
+          includeUpdaterJson: false
 
   veroeffentlichen:
-    needs: [entwurf, bauen]
+    needs: [entwurf, bauen, bauen-arm]
+    # bauen-arm darf fehlen (ohne eigene Läufer übersprungen), nicht scheitern.
+    if: ${{ !cancelled() && needs.bauen.result == 'success' && needs.bauen-arm.result != 'failure' }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+
+      - name: latest.json für die Updates
+        run: |
+          node scripts/latest-json.mjs "v$VERSION" "$GITHUB_REPOSITORY"
+          gh release upload "v$VERSION" latest.json --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.entwurf.outputs.version }}
+
       - name: Release veröffentlichen
         run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
         env:

@@ -2,9 +2,15 @@ name: Prüfen und bauen
 
 # Prüft jeden PR und jeden Push auf `dev`; baut die Installer für Windows,
 # macOS und Linux. Die Installer liegen danach als Artefakte am Lauf.
-# Für `main` baut release.yml und legt sie in ein GitHub-Release. Signiert
-# wird erst in Etappe 5 — bis dahin warnen Windows (SmartScreen) und macOS
-# (Gatekeeper) beim ersten Öffnen.
+# Für `main` baut release.yml und legt sie in ein GitHub-Release (signiert,
+# siehe dort).
+#
+# Eigene Läufer: Mit der Repo-Variable EIGENE_LAEUFER=ja baut macOS auf dem
+# Babsy-Mac-mini und Linux ARM64 auf den eigenen ARM-Läufern. Ohne sie baut
+# macOS bei GitHub und Linux ARM64 fällt weg — so hängt nichts in der
+# Warteschlange, solange das Repo noch keinen Zugriff auf die Läufergruppe
+# hat. PRs aus Forks laufen nie auf eigenen Läufern: Im öffentlichen Repo
+# wäre das fremder Code auf unseren Maschinen.
 
 on:
   push:
@@ -39,15 +45,16 @@ jobs:
       matrix:
         include:
           - name: linux
-            os: ubuntu-22.04
+            os: '"ubuntu-22.04"'
             args: ''
           - name: windows
-            os: windows-latest
+            os: '"windows-latest"'
             args: ''
           - name: macos
-            os: macos-latest
+            os: ${{ vars.EIGENE_LAEUFER == 'ja' && !github.event.pull_request.head.repo.fork && '["self-hosted","macOS","mac-mini"]' || '"macos-latest"' }}
             args: '--target universal-apple-darwin'
-    runs-on: ${{ matrix.os }}
+    # `os` ist JSON: ein Name oder eine Liste von Labels (eigene Läufer).
+    runs-on: ${{ fromJSON(matrix.os) }}
     steps:
       - uses: actions/checkout@v5
 
@@ -93,3 +100,49 @@ jobs:
             src-tauri/target/release/bundle/rpm/*.rpm
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+
+  # Linux ARM64 auf den eigenen ARM-Läufern. Die Installer laufen auf
+  # Systemen mit mindestens der glibc des Läufers.
+  bauen-arm:
+    needs: pruefen
+    if: vars.EIGENE_LAEUFER == 'ja' && !github.event.pull_request.head.repo.fork
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Systempakete für Tauri
+        run: |
+          pakete="libwebkit2gtk-4.1-dev librsvg2-dev patchelf libdbus-1-dev"
+          if pkg-config --exists webkit2gtk-4.1 librsvg-2.0 dbus-1 && command -v patchelf >/dev/null; then
+            echo "Alles da."
+          elif sudo -n true 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y $pakete
+          else
+            echo "::error::Auf dem Läufer fehlen Pakete und sudo ist nicht erlaubt. Einmal installieren: sudo apt-get install -y $pakete"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - run: npx tauri build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: babsy-mail-linux-arm64
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/appimage/*.AppImage
