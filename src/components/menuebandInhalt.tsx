@@ -72,6 +72,8 @@ export interface Handlungen {
   kategorieUmschalten: (name: string) => void
   kategorienLoeschen: () => void
   kategorienVerwalten: () => void
+  regelErstellen: () => void
+  regelnVerwalten: () => void
   filter: MailFilter | null
   setFilter: (f: MailFilter | null) => void
   unterhaltungen: boolean
@@ -142,7 +144,13 @@ export function hauptReiter(h: Handlungen): Reiter[] {
               tooltip: 'In einen anderen Ordner verschieben (Strg+Umschalt+V)',
               menu: h.zielordner.map((o) => ({ label: `${'  '.repeat(o.ebene)}${o.displayName}`, aktion: () => h.verschieben(o.id) })),
             },
-            { id: 'regeln', label: 'Regeln', icon: <DocumentText24Regular />, groesse: 'klein', aktion: () => h.nichtImModell('Regeln'), nurKlassisch: true },
+            {
+              id: 'regeln', label: 'Regeln', icon: <DocumentText24Regular />, groesse: 'klein', nurKlassisch: true,
+              menu: [
+                { label: 'Regel erstellen…', aktion: h.regelErstellen, deaktiviert: ohneAuswahl },
+                { label: 'Regeln und Benachrichtigungen verwalten…', aktion: h.regelnVerwalten },
+              ],
+            },
           ],
         },
         {

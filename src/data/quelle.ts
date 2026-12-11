@@ -1,6 +1,7 @@
 import { BEISPIEL_POSTFAECHER, beispielNachrichten, beispielOrdner, ordnerKennung } from './beispieldaten.ts'
 import { betreffMitPraefix, langzeit } from '../lib/darstellung.ts'
-import { erfuelltFilter, fadenSchluessel, type MailFilter } from '../lib/mailansicht.ts'
+import { erfuelltFilter, fadenSchluessel, STANDARDKATEGORIEN, type MailFilter } from '../lib/mailansicht.ts'
+import { PRESETS, presetFuer, type Abwesenheit, type PostfachKategorie, type Regel, type RegelEingabe } from '../lib/postfachEinstellungen.ts'
 import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './types.ts'
 
 export interface Seite {
@@ -69,6 +70,19 @@ export interface MailQuelle {
   anlagenAnfuegen(mailbox: string, entwurfId: string): Promise<string[]>
   anlageEntfernen(mailbox: string, entwurfId: string, anlageId: string): Promise<void>
   anlageOeffnen(mailbox: string, nachrichtId: string, a: Anlage, speichern: boolean): Promise<void>
+
+  // Postfacheinstellungen (Cockpit-PR #533)
+  abwesenheit(mailbox: string): Promise<Abwesenheit>
+  abwesenheitSetzen(mailbox: string, a: Abwesenheit): Promise<Abwesenheit>
+  regeln(mailbox: string): Promise<Regel[]>
+  regelAnlegen(mailbox: string, r: RegelEingabe): Promise<Regel>
+  /** Nur `{aktiv}` schaltet; alles andere ersetzt Bedingungen und Aktionen. */
+  regelAendern(mailbox: string, id: string, r: RegelEingabe | { aktiv: boolean }): Promise<Regel>
+  regelLoeschen(mailbox: string, id: string): Promise<void>
+  kategorienliste(mailbox: string): Promise<PostfachKategorie[]>
+  kategorieAnlegen(mailbox: string, name: string, preset: string): Promise<PostfachKategorie>
+  kategorieFaerben(mailbox: string, id: string, preset: string): Promise<PostfachKategorie>
+  kategorieEntfernen(mailbox: string, id: string): Promise<void>
 }
 
 export class Beispielquelle implements MailQuelle {
@@ -247,6 +261,80 @@ ${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>
 
   async anlageOeffnen(_mailbox: string, _nachrichtId: string, a: Anlage): Promise<void> {
     throw new Error(`«${a.name}» ist eine Beispielanlage ohne Inhalt.`)
+  }
+
+  // ── Postfacheinstellungen im Speicher ────────────────────────
+
+  private abwesend = new Map<string, Abwesenheit>()
+  private regelnJe = new Map<string, Regel[]>()
+  private kategorienJe = new Map<string, PostfachKategorie[]>()
+
+  async abwesenheit(mailbox: string): Promise<Abwesenheit> {
+    return structuredClone(
+      this.abwesend.get(mailbox) ?? { status: 'disabled', extern: 'none', textIntern: '', textExtern: '', beginn: null, ende: null },
+    )
+  }
+
+  async abwesenheitSetzen(mailbox: string, a: Abwesenheit) {
+    this.abwesend.set(mailbox, structuredClone(a))
+    return this.abwesenheit(mailbox)
+  }
+
+  async regeln(mailbox: string) {
+    return structuredClone(this.regelnJe.get(mailbox) ?? [])
+  }
+
+  async regelAnlegen(mailbox: string, r: RegelEingabe) {
+    const l = this.regelnJe.get(mailbox) ?? []
+    const neu: Regel = { ...structuredClone(r), id: `r${Date.now()}`, reihenfolge: l.length + 1, bearbeitbar: true, fehler: false }
+    this.regelnJe.set(mailbox, [...l, neu])
+    return structuredClone(neu)
+  }
+
+  async regelAendern(mailbox: string, id: string, r: RegelEingabe | { aktiv: boolean }) {
+    const l = this.regelnJe.get(mailbox) ?? []
+    const alt = l.find((x) => x.id === id)
+    if (!alt) throw new Error('Regel nicht gefunden')
+    Object.assign(alt, structuredClone(r))
+    return structuredClone(alt)
+  }
+
+  async regelLoeschen(mailbox: string, id: string) {
+    this.regelnJe.set(mailbox, (this.regelnJe.get(mailbox) ?? []).filter((x) => x.id !== id))
+  }
+
+  private liste(mailbox: string) {
+    let l = this.kategorienJe.get(mailbox)
+    if (!l) {
+      l = STANDARDKATEGORIEN.map((k, i) => {
+        const preset = presetFuer(k.farbe)
+        return { id: `k${i}`, name: k.name, preset, farbe: PRESETS[preset] }
+      })
+      this.kategorienJe.set(mailbox, l)
+    }
+    return l
+  }
+
+  async kategorienliste(mailbox: string) {
+    return structuredClone(this.liste(mailbox))
+  }
+
+  async kategorieAnlegen(mailbox: string, name: string, preset: string) {
+    if (this.liste(mailbox).some((k) => k.name.toLowerCase() === name.toLowerCase())) throw new Error('Diese Kategorie gibt es schon.')
+    const k = { id: `k${Date.now()}`, name, preset, farbe: PRESETS[preset] ?? '#767676' }
+    this.liste(mailbox).push(k)
+    return { ...k }
+  }
+
+  async kategorieFaerben(mailbox: string, id: string, preset: string) {
+    const k = this.liste(mailbox).find((x) => x.id === id)
+    if (!k) throw new Error('Kategorie nicht gefunden')
+    Object.assign(k, { preset, farbe: PRESETS[preset] ?? '#767676' })
+    return { ...k }
+  }
+
+  async kategorieEntfernen(mailbox: string, id: string) {
+    this.kategorienJe.set(mailbox, this.liste(mailbox).filter((k) => k.id !== id))
   }
 }
 

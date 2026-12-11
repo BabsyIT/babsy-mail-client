@@ -34,7 +34,7 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 |---|---|
 | **Modell** ✅ | Outlook-2024-Oberfläche in Babsy-Farben, Beispieldaten, Tastenkürzel, KeyTips, Verfassen, Backstage, Farbschemata |
 | **1** ✅ | Anmeldung (Passkey, Sicherheitsschlüssel), Daten aus `/api/mailbox-client`, Verfassen über Entwürfe mit automatischem Sichern, Anlagen öffnen, speichern und anfügen, eigene Fenster für Lesen und Verfassen, Menüband-Überlauf |
-| 2 (in Arbeit) | Mail vollständig: Unterhaltungen ✅, Kategorien ✅, Filter ✅ (braucht Cockpit-PR #532), Regeln, Abwesenheitsnotiz |
+| 2 ✅ | Mail vollständig: Unterhaltungen, Kategorien (Liste im Postfach), Filter, Regeln, Abwesenheitsnotiz — braucht Cockpit-PRs #532 und #533 |
 | 3 | Kalender |
 | 4 | Personen und Aufgaben |
 | 5 | Offline, Benachrichtigungen, signierte Installer |

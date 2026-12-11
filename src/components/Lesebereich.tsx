@@ -14,7 +14,7 @@ import {
 import type { Anlage, MessageDetail } from '../data/types.ts'
 import { groesse, langzeit } from '../lib/darstellung.ts'
 import { useKategorien } from '../lib/einstellungen.ts'
-import { kategorieFarbe } from '../lib/mailansicht.ts'
+import { kategorieFarbe, type Kategorie } from '../lib/mailansicht.ts'
 
 interface Props {
   nachricht: MessageDetail | null
@@ -32,6 +32,8 @@ interface Props {
   onBilderLaden?: () => void
   /** Im eigenen Fenster ohne Rahmen um den Kopf. */
   imFenster?: boolean
+  /** Kategorien mit Farben aus dem Postfach; fehlt im eigenen Fenster, dann die eigene Liste. */
+  kategorien?: Kategorie[]
 }
 
 /**
@@ -57,7 +59,8 @@ function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number): string {
 }
 
 export function Lesebereich(p: Props) {
-  const [kategorien] = useKategorien()
+  const [eigene] = useKategorien()
+  const kategorien = p.kategorien ?? eigene
   const n = p.nachricht
   if (!n) {
     return (
