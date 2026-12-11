@@ -21,8 +21,11 @@ export interface SitzungInfo {
   email: string
 }
 
-/** Windows zeigt die Anmeldung im eigenen Fenster; die anderen im Browser. */
-export const anmeldungImFenster = typeof navigator !== 'undefined' && /Win/.test(navigator.platform)
+/**
+ * Passkeys gehen im Anmeldefenster nur unter Windows (WebView2 mit Windows
+ * Hello). Unter macOS und Linux braucht es dafür den Browser.
+ */
+export const passkeyImFenster = typeof navigator !== 'undefined' && /Win/.test(navigator.platform)
 
 export const sitzung = {
   laden: () => aufruf<SitzungInfo | null>('sitzung'),

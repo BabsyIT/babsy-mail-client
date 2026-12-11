@@ -91,7 +91,7 @@ button:focus-visible,
      schiebt das Fenster rechts aus dem Bild. Was nicht passt, wird abgeschnitten
      — Etappe 1 klappt es wie Office in ein «Weitere»-Menü. */
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   height: 100%;
   background: var(--flaeche);
   color: var(--colorNeutralForeground1);
@@ -1854,4 +1854,279 @@ button:focus-visible,
 
 .nf-laedt {
   margin: 80px auto;
+}
+
+/* ── Unterhaltungen ─────────────────────────────────────────── */
+.ml-eintrag.ml-faden {
+  padding-left: 26px;
+}
+
+.ml-klappe {
+  position: absolute;
+  left: 4px;
+  top: 7px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--colorNeutralForeground2);
+  cursor: pointer;
+}
+
+.ml-klappe:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.ml-anzahl {
+  color: var(--colorNeutralForeground3);
+  font-weight: normal;
+}
+
+.ml-eintrag.ml-fadeneintrag {
+  padding: 5px 10px 6px 40px;
+  font-size: 0.95em;
+}
+
+/* Aus einem anderen Ordner, etwa die eigene Antwort aus «Gesendete Elemente»:
+   kursiv mit dem Ordnernamen statt der Vorschau, wie in Outlook. */
+.ml-fadeneintrag.anderswo .ml-betreff {
+  font-style: italic;
+  color: var(--colorNeutralForeground3);
+}
+
+.ml-filterhinweis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ml-filterhinweis button {
+  border: 0;
+  background: transparent;
+  color: var(--colorBrandForeground1);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* ── Kategorien ─────────────────────────────────────────────── */
+.mb-farbe {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 15%);
+}
+
+.kat-dialog {
+  max-width: 460px;
+}
+
+.kat-hinweis {
+  margin: 0 0 8px;
+  color: var(--colorNeutralForeground3);
+}
+
+.kat-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--colorNeutralStroke2);
+}
+
+.kat-liste li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.kat-liste li:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.kat-neu {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.kat-farbknopf {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--colorNeutralBackground1);
+  cursor: pointer;
+}
+
+.kat-farben {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  min-width: 0;
+}
+
+/* ── Abwesenheit und Regeln ─────────────────────────────────── */
+.infoleiste {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px;
+  background: #fff4ce;
+  color: #3b3a39;
+  border-bottom: 1px solid #f2d36b;
+  font-size: 13px;
+}
+
+.infoleiste button {
+  border: 1px solid #c8a600;
+  border-radius: 3px;
+  background: #fff;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
+.bs-postfach {
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+}
+
+.bs-kachel-knopf.bs-aktiv {
+  background: #fff4ce;
+}
+
+.aw-dialog {
+  max-width: 640px;
+}
+
+.aw-inhalt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aw-zeitraum {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 16px;
+  align-items: center;
+  padding-left: 28px;
+}
+
+.aw-zeitraum > :first-child {
+  grid-column: 1 / -1;
+}
+
+.aw-zeitraum label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.aw-zeitraum.aus {
+  opacity: 0.6;
+}
+
+.aw-fehler {
+  color: var(--colorPaletteRedForeground1);
+  margin: 8px 0 0;
+}
+
+.rg-dialog {
+  max-width: 720px;
+}
+
+.rg-werkzeuge {
+  margin-bottom: 8px;
+}
+
+.rg-leer {
+  color: var(--colorNeutralForeground3);
+}
+
+.rg-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--colorNeutralStroke2);
+}
+
+.rg-liste li {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--colorNeutralStroke3);
+}
+
+.rg-liste li.aus .rg-text {
+  opacity: 0.6;
+}
+
+.rg-name {
+  font-weight: 600;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.rg-warnung {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  color: var(--colorPaletteRedForeground1);
+  font-weight: normal;
+  font-size: 12px;
+}
+
+.rg-beschreibung,
+.rg-vorschau {
+  font-size: 12px;
+  color: var(--colorNeutralForeground3);
+}
+
+.rg-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rg-editor fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid var(--colorNeutralStroke2);
+  border-radius: 4px;
+  padding: 8px 12px 10px;
+}
+
+.rg-editor legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.rg-haken {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.rg-zeile {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  align-items: center;
+  gap: 8px;
 }
