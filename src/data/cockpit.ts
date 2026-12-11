@@ -1,6 +1,7 @@
+import { erfuelltFilter } from '../lib/mailansicht.ts'
 import { aufruf } from '../lib/tauri.ts'
-import type { EntwurfArt, EntwurfDaten, EntwurfInhalt, MailQuelle, Seite } from './quelle.ts'
-import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail } from './types.ts'
+import type { EntwurfArt, EntwurfDaten, EntwurfInhalt, Listenabfrage, MailQuelle, Seite } from './quelle.ts'
+import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './types.ts'
 
 /** Sitzung abgelaufen oder im Cockpit gelöscht — die Oberfläche zeigt die Anmeldung. */
 export class Abgemeldet extends Error {
@@ -39,7 +40,8 @@ export class CockpitQuelle implements MailQuelle {
     if (a.status >= 400) {
       const fehler = (a.daten as { error?: string } | null)?.error
       if (fehler === 'testsystem_gesperrt') throw new Error('Das Testsystem ist für Sie nicht freigegeben.')
-      // Verschieben und Kennzeichnen kamen im Cockpit später dazu (PR #530).
+      // Verschieben und Kennzeichnen kamen im Cockpit später dazu (PR #530),
+      // Unterhaltungen und Kategorien mit PR #532.
       if (a.status === 404) throw new Error('Das Cockpit kennt diese Funktion noch nicht — es braucht eine neuere Fassung.')
       throw new Error(fehler ?? `Das Cockpit antwortete mit ${a.status}.`)
     }
@@ -56,16 +58,32 @@ export class CockpitQuelle implements MailQuelle {
     return l.map((o) => ({ ...o, wellKnown: o.wellKnown ?? (o.isInbox ? 'inbox' : null) }))
   }
 
-  async nachrichten(mailbox: string, ordnerId: string, o: { suche?: string; skip?: number; top?: number } = {}): Promise<Seite> {
-    const r = await this.anfrage<{ messages: Seite['nachrichten']; hasMore: boolean }>('GET', '/messages', {
+  async nachrichten(mailbox: string, ordnerId: string, o: Listenabfrage = {}): Promise<Seite> {
+    const r = await this.anfrage<{ messages: Seite['nachrichten']; hasMore: boolean; nextSkip?: number }>('GET', '/messages', {
       mailbox,
       // Gesucht wird wie in Outlook im ganzen Postfach, nicht nur im Ordner.
       folderId: o.suche ? undefined : ordnerId,
       search: o.suche,
       skip: o.skip,
       top: o.top,
+      filter: o.filter ?? undefined,
     })
-    return { nachrichten: r.messages, weitere: r.hasMore }
+    // Cockpits vor PR #532 kennen weder Filter noch nextSkip. Dann filtern
+    // wir die Seite hier, damit «Ungelesen» nicht stillschweigend alles zeigt.
+    const alt = r.nextSkip === undefined
+    return {
+      nachrichten: alt && o.filter ? r.messages.filter((n) => erfuelltFilter(n, o.filter!)) : r.messages,
+      weitere: r.hasMore,
+      naechste: r.nextSkip ?? (o.skip ?? 0) + r.messages.length,
+    }
+  }
+
+  unterhaltung(mailbox: string, conversationId: string) {
+    return this.anfrage<MessageSummary[]>('GET', `/conversations/${encodeURIComponent(conversationId)}`, { mailbox })
+  }
+
+  async kategorisieren(mailbox: string, id: string, kategorien: string[]) {
+    await this.anfrage('POST', `/messages/${encodeURIComponent(id)}/categories`, {}, { mailbox, categories: kategorien })
   }
 
   nachricht(mailbox: string, id: string, o: { bilder?: boolean } = {}) {

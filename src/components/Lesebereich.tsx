@@ -13,7 +13,8 @@ import {
 } from '@fluentui/react-icons'
 import type { Anlage, MessageDetail } from '../data/types.ts'
 import { groesse, langzeit } from '../lib/darstellung.ts'
-import { KATEGORIEFARBEN } from './Mailliste.tsx'
+import { useKategorien } from '../lib/einstellungen.ts'
+import { kategorieFarbe } from '../lib/mailansicht.ts'
 
 interface Props {
   nachricht: MessageDetail | null
@@ -56,6 +57,7 @@ function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number): string {
 }
 
 export function Lesebereich(p: Props) {
+  const [kategorien] = useKategorien()
   const n = p.nachricht
   if (!n) {
     return (
@@ -75,7 +77,7 @@ export function Lesebereich(p: Props) {
         {(n.categories?.length ?? 0) > 0 && (
           <div className="lb-kategorien">
             {n.categories!.map((k) => (
-              <span key={k} className="kategorie" style={{ ['--kat' as string]: KATEGORIEFARBEN[k] ?? '#706f6f' }}>
+              <span key={k} className="kategorie" style={{ ['--kat' as string]: kategorieFarbe(k, kategorien) }}>
                 {k}
               </span>
             ))}

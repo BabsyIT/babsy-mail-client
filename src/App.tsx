@@ -10,7 +10,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Backstage } from './components/Backstage.tsx'
 import { Fenster } from './components/Fenster.tsx'
 import { Lesebereich } from './components/Lesebereich.tsx'
-import { Mailliste, type Filter } from './components/Mailliste.tsx'
+import { Mailliste } from './components/Mailliste.tsx'
+import { Kategorienliste } from './components/Kategorienliste.tsx'
 import { Menueband, type KeytipStufe, type Reiter } from './components/Menueband.tsx'
 import { hauptReiter, type Lesebereich as LesebereichLage, type Sortierung } from './components/menuebandInhalt.tsx'
 import { Navigationsleiste, type Modul } from './components/Navigationsleiste.tsx'
@@ -23,7 +24,8 @@ import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
 import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.ts'
 import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
 import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
-import { istMac, useGemerkt, useSchema } from './lib/einstellungen.ts'
+import { istMac, useGemerkt, useKategorien, useSchema } from './lib/einstellungen.ts'
+import { alleKategorien, FILTERNAMEN, kategorieUmschalten, type MailFilter } from './lib/mailansicht.ts'
 import { aufAenderung, oeffneFenster } from './lib/fenster.ts'
 import { verfassenImFenster } from './Nebenfenster.tsx'
 import type { Farbschema } from './theme.ts'
@@ -87,6 +89,8 @@ export function App() {
   const [lesebereich, setLesebereich] = useGemerkt<LesebereichLage>('lesebereich', 'rechts')
   const [ordnerbereichZu, setOrdnerbereichZu] = useGemerkt('ordnerbereichZu', false)
   const [zoom, setZoom] = useGemerkt('zoom', 100)
+  const [unterhaltungen, setUnterhaltungen] = useGemerkt('unterhaltungen', true)
+  const [eigeneKategorien, setEigeneKategorien] = useKategorien()
   const [favoriten, setFavoriten] = useGemerkt<string[]>(
     desktop ? 'favoriten.cockpit' : 'favoriten',
     desktop ? [] : ['max.muster@babsy.ch::inbox', 'max.muster@babsy.ch::sentitems', 'administration@babsy.ch::inbox'],
@@ -103,6 +107,10 @@ export function App() {
   )
   const [nachrichten, setNachrichten] = useState<MessageSummary[]>([])
   const [weitere, setWeitere] = useState(false)
+  const [naechste, setNaechste] = useState(0)
+  /** Fäden aus dem ganzen Postfach, nach conversationId — nur die aufgeklappten. */
+  const [faeden, setFaeden] = useState<Record<string, MessageSummary[]>>({})
+  const [kategorienOffen, setKategorienOffen] = useState(false)
   const [bilderFuer, setBilderFuer] = useState<string | null>(null)
   const [ausgewaehlt, setAusgewaehlt] = useState<string | null>(null)
   const [detail, setDetail] = useState<MessageDetail | null>(null)
@@ -114,7 +122,7 @@ export function App() {
     const t = setTimeout(() => setGesucht(suche.trim()), suche ? 400 : 0)
     return () => clearTimeout(t)
   }, [suche])
-  const [filter, setFilter] = useState<Filter>('alle')
+  const [filter, setFilter] = useState<MailFilter | null>(null)
   const [sortierung, setSortierung] = useState<Sortierung>('datum')
   const [absteigend, setAbsteigend] = useState(true)
   const [stand, setStand] = useState(0)
@@ -177,31 +185,53 @@ export function App() {
   const letzteListe = useRef('')
   useEffect(() => {
     if (!bereit || !auswahl.mailbox) return
-    const schluessel = `${auswahl.mailbox}|${auswahl.ordnerId}|${gesucht}`
-    if (schluessel !== letzteListe.current) geladen.current = 0
+    const schluessel = `${auswahl.mailbox}|${auswahl.ordnerId}|${gesucht}|${filter}`
+    if (schluessel !== letzteListe.current) {
+      geladen.current = 0
+      setFaeden({})
+    }
     letzteListe.current = schluessel
     let aktiv = true
     quelle
-      .nachrichten(auswahl.mailbox, auswahl.ordnerId, { suche: gesucht, top: Math.min(100, Math.max(25, geladen.current)) })
+      .nachrichten(auswahl.mailbox, auswahl.ordnerId, { suche: gesucht, filter, top: Math.min(100, Math.max(25, geladen.current)) })
       .then((s) => {
         if (!aktiv) return
         setNachrichten(s.nachrichten)
         setWeitere(s.weitere)
-        geladen.current = s.nachrichten.length
+        setNaechste(s.naechste)
+        geladen.current = s.naechste
       })
       .catch((e) => aktiv && !(e instanceof Abgemeldet) && hinweis(e instanceof Error ? e.message : String(e)))
     return () => {
       aktiv = false
     }
-  }, [auswahl, gesucht, stand, bereit, quelle, hinweis])
+  }, [auswahl, gesucht, filter, stand, bereit, quelle, hinweis])
 
   const weitereLaden = () =>
     versuche(async () => {
-      const s = await quelle.nachrichten(auswahl.mailbox, auswahl.ordnerId, { suche: gesucht, skip: nachrichten.length })
+      const s = await quelle.nachrichten(auswahl.mailbox, auswahl.ordnerId, { suche: gesucht, filter, skip: naechste })
       setNachrichten((l) => [...l, ...s.nachrichten.filter((n) => !l.some((x) => x.id === n.id))])
       setWeitere(s.weitere)
-      geladen.current = nachrichten.length + s.nachrichten.length
+      setNaechste(s.naechste)
+      geladen.current = s.naechste
     })
+
+  const fadenLaden = useCallback(
+    (conversationId: string) =>
+      quelle
+        .unterhaltung(auswahl.mailbox, conversationId)
+        .then((l) => setFaeden((f) => ({ ...f, [conversationId]: l })))
+        .catch((e) => !(e instanceof Abgemeldet) && hinweis(e instanceof Error ? e.message : String(e))),
+    [quelle, auswahl.mailbox, hinweis],
+  )
+
+  // Aufgeklappte Fäden beim Aktualisieren mitnehmen — sonst fehlte dort eine
+  // eben eingegangene Antwort, bis man zu- und wieder aufklappt.
+  const offeneFaeden = useRef<string[]>([])
+  offeneFaeden.current = Object.keys(faeden)
+  useEffect(() => {
+    if (bereit) offeneFaeden.current.forEach(fadenLaden)
+  }, [stand, bereit, fadenLaden])
 
   // Nicht bei jedem Aktualisieren neu laden: Der Text bliebe gleich, flackerte aber.
   useEffect(() => {
@@ -223,7 +253,17 @@ export function App() {
   const aktuelleBox = postfaecher.find((b) => b.address === auswahl.mailbox)
   const eigenes = postfaecher.find((b) => b.eigenes) ?? postfaecher[0]
   const posteingangUngelesen = (ordnerJe[eigenes?.address ?? ''] ?? []).find((o) => o.isInbox)?.unreadItemCount ?? 0
-  const gewaehlteZusammenfassung = nachrichten.find((n) => n.id === ausgewaehlt) ?? null
+  /** Eine Nachricht aus der Liste oder aus einem aufgeklappten Faden. */
+  const zusammenfassung = (id: string | null) =>
+    (id && (nachrichten.find((n) => n.id === id) ?? Object.values(faeden).flat().find((n) => n.id === id))) || null
+  const gewaehlteZusammenfassung = zusammenfassung(ausgewaehlt)
+  const kategorien = alleKategorien(eigeneKategorien, [...nachrichten, ...Object.values(faeden).flat()])
+
+  /** Ändert eine Nachricht sofort in Liste und Fäden; das Cockpit folgt. */
+  const aendere = (id: string, f: (n: MessageSummary) => MessageSummary) => {
+    setNachrichten((l) => l.map((x) => (x.id === id ? f(x) : x)))
+    setFaeden((alt) => Object.fromEntries(Object.entries(alt).map(([k, l]) => [k, l.map((x) => (x.id === id ? f(x) : x))])))
+  }
 
   // ── Handlungen ───────────────────────────────────────────────
   const waehleOrdner = (a: Auswahl) => {
@@ -234,10 +274,10 @@ export function App() {
 
   const waehleNachricht = async (id: string) => {
     setAusgewaehlt(id)
-    const n = nachrichten.find((x) => x.id === id)
+    const n = zusammenfassung(id)
     // Outlook markiert beim Anzeigen im Lesebereich als gelesen.
     if (n && !n.isRead) {
-      setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, isRead: true } : x)))
+      aendere(id, (x) => ({ ...x, isRead: true }))
       await versuche(() => quelle.alsGelesen(auswahl.mailbox, id, true))
       neuLaden()
     }
@@ -295,15 +335,27 @@ export function App() {
   }
 
   const setzeGelesen = async (id: string, gelesen: boolean) => {
-    setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, isRead: gelesen } : x)))
+    aendere(id, (x) => ({ ...x, isRead: gelesen }))
     await versuche(() => quelle.alsGelesen(auswahl.mailbox, id, gelesen))
     neuLaden()
   }
 
   const kennzeichne = async (id: string, f: Kennzeichnung) => {
-    setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, flag: f } : x)))
+    aendere(id, (x) => ({ ...x, flag: f }))
     await versuche(() => quelle.kennzeichnen(auswahl.mailbox, id, f))
     neuLaden()
+  }
+
+  const kategorisiere = async (id: string, neu: string[]) => {
+    aendere(id, (x) => ({ ...x, categories: neu }))
+    setDetail((d) => (d && d.id === id ? { ...d, categories: neu } : d))
+    await versuche(() => quelle.kategorisieren(auswahl.mailbox, id, neu))
+    neuLaden()
+  }
+
+  const filtere = (f: MailFilter | null) => {
+    setFilter(f)
+    setStatus(f ? `Filter angewendet: ${FILTERNAMEN[f]}` : 'Alle Ordner sind auf dem neuesten Stand.')
   }
 
   const machRueckgaengig = async () => {
@@ -441,6 +493,15 @@ export function App() {
     sortierungUmkehren: () => setAbsteigend((a) => !a),
     alleAlsGelesen: () => alleAlsGelesen(auswahl),
     favoritUmschalten: () => favoritUmschalten(auswahl.ordnerId),
+    kategorien: kategorien.map((k) => ({ ...k, gesetzt: !!gewaehlteZusammenfassung?.categories?.some((c) => c.toLowerCase() === k.name.toLowerCase()) })),
+    kategorieUmschalten: (name) =>
+      gewaehlteZusammenfassung && kategorisiere(gewaehlteZusammenfassung.id, kategorieUmschalten(gewaehlteZusammenfassung.categories ?? [], name)),
+    kategorienLoeschen: () => gewaehlteZusammenfassung && kategorisiere(gewaehlteZusammenfassung.id, []),
+    kategorienVerwalten: () => setKategorienOffen(true),
+    filter,
+    setFilter: filtere,
+    unterhaltungen,
+    unterhaltungenUmschalten: () => setUnterhaltungen((u) => !u),
     tastenkombinationen: () => setTastenhilfe(true),
     nichtImModell,
   })
@@ -609,6 +670,8 @@ export function App() {
             />
             <div className="liste-und-lesen">
               <Mailliste
+                // Neuer Ordner, Suche oder Filter: aufgeklappte Fäden zu, wie in Outlook.
+                key={`${auswahl.mailbox}|${auswahl.ordnerId}|${gesucht}|${filter}`}
                 mailbox={auswahl.mailbox}
                 ordnerName={aktuellerOrdner?.displayName ?? ''}
                 nachrichten={nachrichten}
@@ -620,7 +683,13 @@ export function App() {
                 onGelesen={setzeGelesen}
                 onKennzeichnen={kennzeichne}
                 filter={filter}
-                onFilter={setFilter}
+                onFilter={filtere}
+                unterhaltungen={unterhaltungen && !gesucht}
+                faeden={faeden}
+                onFadenLaden={fadenLaden}
+                nameVonOrdner={(id) => ordnerListe.find((o) => o.id === id)?.displayName ?? null}
+                aktuellerOrdnerId={auswahl.ordnerId}
+                kategorien={kategorien}
                 sortierung={sortierung}
                 absteigend={absteigend}
                 onSortierung={setSortierung}
@@ -698,6 +767,19 @@ export function App() {
           onGesendet={gesendet}
           onSchliessen={entwurfZu}
           onHinweis={hinweis}
+        />
+      )}
+      {kategorienOffen && (
+        <Kategorienliste
+          liste={eigeneKategorien}
+          alle={kategorien}
+          gesetzt={gewaehlteZusammenfassung ? (gewaehlteZusammenfassung.categories ?? []) : null}
+          onListe={setEigeneKategorien}
+          onUmschalten={(name) =>
+            gewaehlteZusammenfassung &&
+            kategorisiere(gewaehlteZusammenfassung.id, kategorieUmschalten(gewaehlteZusammenfassung.categories ?? [], name))
+          }
+          onSchliessen={() => setKategorienOffen(false)}
         />
       )}
       {tastenhilfe && (

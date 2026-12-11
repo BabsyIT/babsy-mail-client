@@ -1,4 +1,4 @@
-import { Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
+import { Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
 import { ChevronDown16Regular, ChevronUp16Regular, MoreHorizontal20Regular } from '@fluentui/react-icons'
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { zuzuklappen } from '../lib/menueband.ts'
@@ -24,9 +24,40 @@ export interface Befehl {
   gedrueckt?: boolean
   tooltip?: string
   /** Aufklappmenü. Mit `aktion` zusammen eine geteilte Schaltfläche. */
-  menu?: { label: string; aktion: () => void; gewaehlt?: boolean; deaktiviert?: boolean }[]
+  menu?: Menuepunkt[]
   /** Im vereinfachten Menüband ausblenden (dort stehen nur die häufigen). */
   nurKlassisch?: boolean
+}
+
+export interface Menuepunkt {
+  label: string
+  aktion: () => void
+  gewaehlt?: boolean
+  deaktiviert?: boolean
+  /** Farbfeld vor dem Eintrag, etwa bei Kategorien. */
+  farbe?: string
+  /** Trennlinie über dem Eintrag. */
+  trenner?: boolean
+}
+
+/** Die Punkte eines Aufklappmenüs, im Menüband und in zugeklappten Gruppen gleich. */
+function Menuepunkte({ punkte }: { punkte: Menuepunkt[] }) {
+  return (
+    <>
+      {punkte.map((m) => [
+        m.trenner && <MenuDivider key={`${m.label}-trenner`} />,
+        <MenuItem
+          key={m.label}
+          onClick={m.aktion}
+          disabled={m.deaktiviert}
+          icon={m.farbe ? <span className="mb-farbe" style={{ background: m.farbe }} /> : undefined}
+        >
+          {m.gewaehlt ? '✓ ' : ''}
+          {m.label}
+        </MenuItem>,
+      ])}
+    </>
+  )
 }
 
 export interface Gruppe {
@@ -93,12 +124,7 @@ function Schaltflaeche({ b, keytip, vereinfacht }: { b: Befehl; keytip: boolean;
   const menuListe = (
     <MenuPopover>
       <MenuList>
-        {(b.menu ?? []).map((m) => (
-          <MenuItem key={m.label} onClick={m.aktion} disabled={m.deaktiviert}>
-            {m.gewaehlt ? '✓ ' : ''}
-            {m.label}
-          </MenuItem>
-        ))}
+        <Menuepunkte punkte={b.menu ?? []} />
       </MenuList>
     </MenuPopover>
   )
@@ -157,12 +183,7 @@ function Eintraege({ befehle }: { befehle: Befehl[] }) {
             <MenuPopover>
               <MenuList>
                 {b.aktion && <MenuItem onClick={b.aktion}>{b.label}</MenuItem>}
-                {b.menu.map((m) => (
-                  <MenuItem key={m.label} onClick={m.aktion} disabled={m.deaktiviert}>
-                    {m.gewaehlt ? '✓ ' : ''}
-                    {m.label}
-                  </MenuItem>
-                ))}
+                <Menuepunkte punkte={b.menu} />
               </MenuList>
             </MenuPopover>
           </Menu>

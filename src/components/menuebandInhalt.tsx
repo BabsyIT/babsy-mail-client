@@ -6,6 +6,7 @@ import {
   ArrowSync24Regular,
   Book24Regular,
   CalendarAdd24Regular,
+  Chat24Regular,
   Delete24Regular,
   DocumentText24Regular,
   Filter20Regular,
@@ -32,6 +33,7 @@ import {
   Settings24Regular,
 } from '@fluentui/react-icons'
 import type { Kennzeichnung, MailFolder } from '../data/types.ts'
+import { FILTERNAMEN, type Kategorie, type MailFilter } from '../lib/mailansicht.ts'
 import type { Reiter } from './Menueband.tsx'
 
 export type Lesebereich = 'rechts' | 'unten' | 'aus'
@@ -65,6 +67,15 @@ export interface Handlungen {
   sortierungUmkehren: () => void
   alleAlsGelesen: () => void
   favoritUmschalten: () => void
+  /** Alle bekannten Kategorien; `gesetzt` gilt für die gewählte Nachricht. */
+  kategorien: (Kategorie & { gesetzt: boolean })[]
+  kategorieUmschalten: (name: string) => void
+  kategorienLoeschen: () => void
+  kategorienVerwalten: () => void
+  filter: MailFilter | null
+  setFilter: (f: MailFilter | null) => void
+  unterhaltungen: boolean
+  unterhaltungenUmschalten: () => void
   tastenkombinationen: () => void
   nichtImModell: (was: string) => void
 }
@@ -144,10 +155,9 @@ export function hauptReiter(h: Handlungen): Reiter[] {
             {
               id: 'kategorisieren', label: 'Kategorisieren', icon: <Tag24Regular />, groesse: 'klein', keytip: 'K', deaktiviert: ohneAuswahl,
               menu: [
-                { label: 'Vorstand', aktion: () => h.nichtImModell('Kategorien') },
-                { label: 'Finanzen', aktion: () => h.nichtImModell('Kategorien') },
-                { label: 'Kreditoren', aktion: () => h.nichtImModell('Kategorien') },
-                { label: 'Alle Kategorien…', aktion: () => h.nichtImModell('Kategorien') },
+                ...h.kategorien.map((k) => ({ label: k.name, farbe: k.farbe, gewaehlt: k.gesetzt, aktion: () => h.kategorieUmschalten(k.name) })),
+                { label: 'Alle Kategorien löschen', aktion: h.kategorienLoeschen, trenner: true, deaktiviert: !h.kategorien.some((k) => k.gesetzt) },
+                { label: 'Alle Kategorien…', aktion: h.kategorienVerwalten },
               ],
             },
             {
@@ -169,11 +179,14 @@ export function hauptReiter(h: Handlungen): Reiter[] {
             { id: 'adressbuch', label: 'Adressbuch', icon: <Book24Regular />, groesse: 'klein', aktion: () => h.nichtImModell('Adressbuch'), nurKlassisch: true },
             {
               id: 'filtern', label: 'E-Mail filtern', icon: <Filter20Regular />, groesse: 'klein', keytip: 'F', nurKlassisch: true,
+              gedrueckt: !!h.filter,
               menu: [
-                { label: 'Ungelesen', aktion: () => h.nichtImModell('Filter') },
-                { label: 'Gekennzeichnet', aktion: () => h.nichtImModell('Filter') },
-                { label: 'Mit Anlagen', aktion: () => h.nichtImModell('Filter') },
-                { label: 'Wichtig', aktion: () => h.nichtImModell('Filter') },
+                ...(Object.keys(FILTERNAMEN) as MailFilter[]).map((f) => ({
+                  label: FILTERNAMEN[f],
+                  gewaehlt: h.filter === f,
+                  aktion: () => h.setFilter(h.filter === f ? null : f),
+                })),
+                { label: 'Filter löschen', aktion: () => h.setFilter(null), trenner: true, deaktiviert: !h.filter },
               ],
             },
           ],
@@ -231,6 +244,16 @@ export function hauptReiter(h: Handlungen): Reiter[] {
       label: 'Ansicht',
       keytip: 'F',
       gruppen: [
+        {
+          label: 'Nachrichten',
+          befehle: [
+            {
+              id: 'unterhaltungen', label: 'Als Unterhaltungen anzeigen', icon: <Chat24Regular />, groesse: 'gross',
+              gedrueckt: h.unterhaltungen, aktion: h.unterhaltungenUmschalten,
+              tooltip: 'Nachrichten desselben Fadens zusammenfassen',
+            },
+          ],
+        },
         {
           label: 'Anordnung',
           befehle: [

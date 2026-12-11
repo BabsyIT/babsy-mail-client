@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { dunklesTheme, hellesTheme, type Farbschema } from '../theme.ts'
+import { STANDARDKATEGORIEN, type Kategorie } from './mailansicht.ts'
 
 /**
  * Merkt sich Einstellungen über einen Neustart hinweg — wie Outlook. Alle
@@ -30,3 +31,10 @@ export function useSchema(farbschema: Farbschema) {
 }
 
 export const istMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
+
+/**
+ * Die eigene Kategorienliste mit Farben. Graph hält sie in den
+ * Postfacheinstellungen, an die das Cockpit delegiert nicht herankommt; bis
+ * dahin lebt sie hier, für alle Fenster gemeinsam.
+ */
+export const useKategorien = () => useGemerkt<Kategorie[]>('kategorien', STANDARDKATEGORIEN)
