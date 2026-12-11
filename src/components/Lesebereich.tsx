@@ -34,7 +34,9 @@ interface Props {
  * Sandbox ist die zweite Wand, falls dort etwas durchrutscht.
  */
 function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number): string {
-  const farben = dunkel ? 'background:#1f1f1f;color:#e8e8e8;' : 'background:#fff;color:#1f2323;'
+  // Durchsichtig statt fest: Sonst stünde der Text in «Dunkelgrau» in einem
+  // schwarzen Kasten auf grauem Grund.
+  const farben = dunkel ? 'background:transparent;color:#e8e8e8;' : 'background:transparent;color:#1f2323;'
   return `<!doctype html><html><head><meta charset="utf-8"><base target="_blank">
 <style>
   html,body{margin:0;${farben}}
