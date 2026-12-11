@@ -12,6 +12,8 @@ import { Fenster } from './components/Fenster.tsx'
 import { Lesebereich } from './components/Lesebereich.tsx'
 import { Mailliste } from './components/Mailliste.tsx'
 import { Kategorienliste } from './components/Kategorienliste.tsx'
+import { Abwesenheit } from './components/Abwesenheit.tsx'
+import { Regeln } from './components/Regeln.tsx'
 import { Menueband, type KeytipStufe, type Reiter } from './components/Menueband.tsx'
 import { hauptReiter, type Lesebereich as LesebereichLage, type Sortierung } from './components/menuebandInhalt.tsx'
 import { Navigationsleiste, type Modul } from './components/Navigationsleiste.tsx'
@@ -25,7 +27,8 @@ import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.
 import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
 import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
 import { istMac, useGemerkt, useKategorien, useSchema } from './lib/einstellungen.ts'
-import { alleKategorien, FILTERNAMEN, kategorieUmschalten, type MailFilter } from './lib/mailansicht.ts'
+import { alleKategorien, FILTERNAMEN, kategorieUmschalten, type Kategorie, type MailFilter } from './lib/mailansicht.ts'
+import { presetFuer, regelAusNachricht, type PostfachKategorie, type RegelEingabe } from './lib/postfachEinstellungen.ts'
 import { aufAenderung, oeffneFenster } from './lib/fenster.ts'
 import { verfassenImFenster } from './Nebenfenster.tsx'
 import type { Farbschema } from './theme.ts'
@@ -111,6 +114,12 @@ export function App() {
   /** Fäden aus dem ganzen Postfach, nach conversationId — nur die aufgeklappten. */
   const [faeden, setFaeden] = useState<Record<string, MessageSummary[]>>({})
   const [kategorienOffen, setKategorienOffen] = useState(false)
+  const [abwesenheitOffen, setAbwesenheitOffen] = useState(false)
+  const [regelnOffen, setRegelnOffen] = useState<{ neu?: RegelEingabe } | null>(null)
+  /** Kategorienliste je Postfach; «lokal», wenn das Cockpit sie noch nicht kennt. */
+  const [postfachKategorien, setPostfachKategorien] = useState<Record<string, PostfachKategorie[] | 'lokal'>>({})
+  /** Läuft im Postfach eine Abwesenheitsnotiz? Für den gelben Balken wie in Outlook. */
+  const [abwesend, setAbwesend] = useState<Record<string, boolean>>({})
   const [bilderFuer, setBilderFuer] = useState<string | null>(null)
   const [ausgewaehlt, setAusgewaehlt] = useState<string | null>(null)
   const [detail, setDetail] = useState<MessageDetail | null>(null)
@@ -233,6 +242,25 @@ export function App() {
     if (bereit) offeneFaeden.current.forEach(fadenLaden)
   }, [stand, bereit, fadenLaden])
 
+  // Kategorienliste und Abwesenheit des gewählten Postfachs. Ältere Cockpits
+  // kennen beides nicht: dann die eigene Liste und kein Balken.
+  const ladeEinstellungen = useCallback(
+    (mailbox: string) => {
+      quelle
+        .kategorienliste(mailbox)
+        .then((l) => setPostfachKategorien((k) => ({ ...k, [mailbox]: l })))
+        .catch((e) => !(e instanceof Abgemeldet) && setPostfachKategorien((k) => ({ ...k, [mailbox]: 'lokal' })))
+      quelle
+        .abwesenheit(mailbox)
+        .then((a) => setAbwesend((x) => ({ ...x, [mailbox]: a.status !== 'disabled' })))
+        .catch(() => {})
+    },
+    [quelle],
+  )
+  useEffect(() => {
+    if (bereit && auswahl.mailbox) ladeEinstellungen(auswahl.mailbox)
+  }, [bereit, auswahl.mailbox, ladeEinstellungen])
+
   // Nicht bei jedem Aktualisieren neu laden: Der Text bliebe gleich, flackerte aber.
   useEffect(() => {
     if (!ausgewaehlt || !bereit) return setDetail(null)
@@ -257,7 +285,54 @@ export function App() {
   const zusammenfassung = (id: string | null) =>
     (id && (nachrichten.find((n) => n.id === id) ?? Object.values(faeden).flat().find((n) => n.id === id))) || null
   const gewaehlteZusammenfassung = zusammenfassung(ausgewaehlt)
-  const kategorien = alleKategorien(eigeneKategorien, [...nachrichten, ...Object.values(faeden).flat()])
+  const ausPostfach = postfachKategorien[auswahl.mailbox]
+  const imPostfach = Array.isArray(ausPostfach)
+  const listeKategorien: Kategorie[] = imPostfach ? ausPostfach : eigeneKategorien
+  const kategorien = alleKategorien(listeKategorien, [...nachrichten, ...Object.values(faeden).flat()])
+
+  // Die Liste ändern: im Postfach, sonst in der eigenen Liste.
+  const kategorieAnlegen = (name: string, farbe: string) =>
+    imPostfach
+      ? versuche(async () => {
+          await quelle.kategorieAnlegen(auswahl.mailbox, name, presetFuer(farbe))
+          ladeEinstellungen(auswahl.mailbox)
+        })
+      : setEigeneKategorien((l) => [...l, { name, farbe }])
+  const kategorieFaerben = (k: Kategorie, farbe: string) => {
+    const pk = imPostfach && ausPostfach.find((x) => x.name === k.name)
+    if (!pk) return setEigeneKategorien((l) => l.map((x) => (x.name === k.name ? { ...x, farbe } : x)))
+    return versuche(async () => {
+      await quelle.kategorieFaerben(auswahl.mailbox, pk.id, presetFuer(farbe))
+      ladeEinstellungen(auswahl.mailbox)
+    })
+  }
+  const kategorieEntfernen = (k: Kategorie) => {
+    const pk = imPostfach && ausPostfach.find((x) => x.name === k.name)
+    if (!pk) return setEigeneKategorien((l) => l.filter((x) => x.name !== k.name))
+    return versuche(async () => {
+      await quelle.kategorieEntfernen(auswahl.mailbox, pk.id)
+      ladeEinstellungen(auswahl.mailbox)
+    })
+  }
+
+  const regelQuelle = useMemo(
+    () => ({
+      regeln: () => quelle.regeln(auswahl.mailbox),
+      anlegen: (r: RegelEingabe) => quelle.regelAnlegen(auswahl.mailbox, r),
+      aendern: (id: string, r: RegelEingabe | { aktiv: boolean }) => quelle.regelAendern(auswahl.mailbox, id, r),
+      loeschen: (id: string) => quelle.regelLoeschen(auswahl.mailbox, id),
+    }),
+    [quelle, auswahl.mailbox],
+  )
+  const abwesenheitLaden = useCallback(() => quelle.abwesenheit(auswahl.mailbox), [quelle, auswahl.mailbox])
+
+  const abwesenheitAus = () =>
+    versuche(async () => {
+      const a = await quelle.abwesenheit(auswahl.mailbox)
+      await quelle.abwesenheitSetzen(auswahl.mailbox, { ...a, status: 'disabled' })
+      setAbwesend((x) => ({ ...x, [auswahl.mailbox]: false }))
+      setStatus('Automatische Antworten ausgeschaltet.')
+    })
 
   /** Ändert eine Nachricht sofort in Liste und Fäden; das Cockpit folgt. */
   const aendere = (id: string, f: (n: MessageSummary) => MessageSummary) => {
@@ -498,6 +573,8 @@ export function App() {
       gewaehlteZusammenfassung && kategorisiere(gewaehlteZusammenfassung.id, kategorieUmschalten(gewaehlteZusammenfassung.categories ?? [], name)),
     kategorienLoeschen: () => gewaehlteZusammenfassung && kategorisiere(gewaehlteZusammenfassung.id, []),
     kategorienVerwalten: () => setKategorienOffen(true),
+    regelErstellen: () => gewaehlteZusammenfassung && setRegelnOffen({ neu: regelAusNachricht(gewaehlteZusammenfassung) }),
+    regelnVerwalten: () => setRegelnOffen({}),
     filter,
     setFilter: filtere,
     unterhaltungen,
@@ -650,6 +727,21 @@ export function App() {
         onLayout={setMenuebandLayout}
         keytips={keytips}
       />
+      {/* Immer da, auch leer: Das Raster der App zählt die Zeilen fest. */}
+      <div className="infoleisten">
+      {abwesend[auswahl.mailbox] && (
+        <div className="infoleiste" role="status">
+          <strong>Automatische Antworten</strong>
+          <span>Für {auswahl.mailbox} werden automatische Antworten gesendet.</span>
+          <button type="button" onClick={abwesenheitAus}>
+            Deaktivieren
+          </button>
+          <button type="button" onClick={() => setAbwesenheitOffen(true)}>
+            Bearbeiten
+          </button>
+        </div>
+      )}
+      </div>
       <div className={`hauptbereich lesebereich-${lesebereich}`}>
         <Navigationsleiste modul={modul} onModul={setModul} ungelesen={posteingangUngelesen} />
         {modul === 'mail' ? (
@@ -699,6 +791,7 @@ export function App() {
               />
               {lesebereich !== 'aus' && (
                 <Lesebereich
+                  kategorien={kategorien}
                   nachricht={detail}
                   laedt={laedt}
                   dunkel={dunkel}
@@ -740,7 +833,10 @@ export function App() {
           farbschema={farbschema}
           onFarbschema={setFarbschema}
           onZurueck={() => setBackstage(false)}
-          onHinweis={hinweis}
+          postfach={auswahl.mailbox}
+          abwesend={!!abwesend[auswahl.mailbox]}
+          onAbwesenheit={() => (setBackstage(false), setAbwesenheitOffen(true))}
+          onRegeln={() => (setBackstage(false), setRegelnOffen({}))}
         />
       )}
       {geoeffnet && (
@@ -769,12 +865,39 @@ export function App() {
           onHinweis={hinweis}
         />
       )}
+      {abwesenheitOffen && (
+        <Abwesenheit
+          mailbox={auswahl.mailbox}
+          laden={abwesenheitLaden}
+          speichern={(a) => quelle.abwesenheitSetzen(auswahl.mailbox, a)}
+          onGespeichert={(a) => {
+            setAbwesenheitOffen(false)
+            setAbwesend((x) => ({ ...x, [auswahl.mailbox]: a.status !== 'disabled' }))
+            hinweis(a.status === 'disabled' ? 'Automatische Antworten ausgeschaltet.' : 'Automatische Antworten eingeschaltet.')
+          }}
+          onSchliessen={() => setAbwesenheitOffen(false)}
+        />
+      )}
+      {regelnOffen && (
+        <Regeln
+          mailbox={auswahl.mailbox}
+          quelle={regelQuelle}
+          ordner={ordnerListe}
+          kategorien={kategorien}
+          neu={regelnOffen.neu}
+          onGeaendert={setStatus}
+          onSchliessen={() => setRegelnOffen(null)}
+        />
+      )}
       {kategorienOffen && (
         <Kategorienliste
-          liste={eigeneKategorien}
+          liste={listeKategorien}
           alle={kategorien}
           gesetzt={gewaehlteZusammenfassung ? (gewaehlteZusammenfassung.categories ?? []) : null}
-          onListe={setEigeneKategorien}
+          imPostfach={imPostfach}
+          onAnlegen={kategorieAnlegen}
+          onFaerben={kategorieFaerben}
+          onEntfernen={kategorieEntfernen}
           onUmschalten={(name) =>
             gewaehlteZusammenfassung &&
             kategorisiere(gewaehlteZusammenfassung.id, kategorieUmschalten(gewaehlteZusammenfassung.categories ?? [], name))

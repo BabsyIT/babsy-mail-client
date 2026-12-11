@@ -21,7 +21,11 @@ interface Props {
   farbschema: Farbschema
   onFarbschema: (f: Farbschema) => void
   onZurueck: () => void
-  onHinweis: (t: string) => void
+  /** Das gewählte Postfach — Abwesenheit und Regeln gelten für dieses. */
+  postfach: string
+  abwesend: boolean
+  onAbwesenheit: () => void
+  onRegeln: () => void
 }
 
 /**
@@ -29,7 +33,7 @@ interface Props {
  * Die Kontoeinrichtung fehlt mit Absicht: Angemeldet wird über das Cockpit,
  * welche Postfächer jemand sieht, regelt das Cockpit.
  */
-export function Backstage({ angemeldetAls, verbunden, onAbmelden, farbschema, onFarbschema, onZurueck, onHinweis }: Props) {
+export function Backstage({ angemeldetAls, verbunden, onAbmelden, farbschema, onFarbschema, onZurueck, postfach, abwesend, onAbwesenheit, onRegeln }: Props) {
   const [seite, setSeite] = useState<Seite>('info')
   return (
     <div className="backstage" role="dialog" aria-label="Datei" onKeyDown={(e) => e.key === 'Escape' && onZurueck()}>
@@ -82,23 +86,28 @@ export function Backstage({ angemeldetAls, verbunden, onAbmelden, farbschema, on
               </div>
             )}
             <div className="bs-kachel">
-              <button type="button" className="bs-kachel-knopf" onClick={() => onHinweis('Automatische Antworten kommen mit Etappe 2.')}>
+              <button type="button" className={`bs-kachel-knopf ${abwesend ? 'bs-aktiv' : ''}`} onClick={onAbwesenheit}>
                 <MailClock24Regular />
                 <span>Automatische Antworten</span>
               </button>
               <div>
                 <h2>Automatische Antworten (Abwesend)</h2>
                 <p>Mit automatischen Antworten benachrichtigen Sie andere, dass Sie abwesend sind, im Urlaub sind oder E-Mail-Nachrichten nicht beantworten können.</p>
+                <p className="bs-postfach">
+                  Für {postfach}
+                  {abwesend ? ' — zurzeit eingeschaltet.' : '.'}
+                </p>
               </div>
             </div>
             <div className="bs-kachel">
-              <button type="button" className="bs-kachel-knopf" onClick={() => onHinweis('Regeln kommen mit Etappe 2.')}>
+              <button type="button" className="bs-kachel-knopf" onClick={onRegeln}>
                 <DocumentText24Regular />
                 <span>Regeln und Benachrichtigungen verwalten</span>
               </button>
               <div>
                 <h2>Regeln und Benachrichtigungen</h2>
-                <p>Verwenden Sie Regeln und Benachrichtigungen, um eingehende E-Mail-Nachrichten zu organisieren und Updates zu erhalten, wenn Elemente hinzugefügt, geändert oder entfernt werden.</p>
+                <p>Verwenden Sie Regeln, um eingehende E-Mail-Nachrichten zu organisieren. Regeln laufen im Postfach und wirken auch, wenn Babsy Mail geschlossen ist.</p>
+                <p className="bs-postfach">Für {postfach}.</p>
               </div>
             </div>
           </>

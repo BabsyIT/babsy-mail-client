@@ -16,16 +16,19 @@ import {
 } from '@fluentui/react-components'
 import { Delete16Regular } from '@fluentui/react-icons'
 import { useState } from 'react'
-import { KATEGORIEFARBEN, type Kategorie } from '../lib/mailansicht.ts'
+import type { Kategorie } from '../lib/mailansicht.ts'
+import { PRESETS } from '../lib/postfachEinstellungen.ts'
+
+const FARBEN = Object.values(PRESETS)
 
 /**
  * «Farbkategorien» wie in Outlook: die Liste verwalten und der gewählten
  * Nachricht Kategorien an- oder abhängen.
  *
- * Die Liste selbst lebt im Programm (siehe `useKategorien`), die Zuordnung
- * zur Nachricht im Postfach. Wer eine Kategorie aus der Liste löscht, nimmt
- * sie darum nicht von den Nachrichten; sie erscheint dort weiter, nur ohne
- * eigene Farbe.
+ * Die Liste kommt aus dem Postfach (Cockpit-PR #533), bei älteren Cockpits
+ * aus dem Programm (siehe `useKategorien`). Wer eine Kategorie aus der
+ * Liste löscht, nimmt sie nicht von den Nachrichten, wie in Outlook; sie
+ * erscheint dort weiter, nur ohne eigene Farbe.
  */
 export function Kategorienliste(p: {
   liste: Kategorie[]
@@ -33,26 +36,27 @@ export function Kategorienliste(p: {
   alle: Kategorie[]
   /** Kategorien der gewählten Nachricht; null ohne Auswahl. */
   gesetzt: string[] | null
-  onListe: (l: Kategorie[]) => void
+  /** Liegt die Liste im Postfach? Sonst nur in diesem Programm. */
+  imPostfach: boolean
+  onAnlegen: (name: string, farbe: string) => void
+  onFaerben: (k: Kategorie, farbe: string) => void
+  onEntfernen: (k: Kategorie) => void
   onUmschalten: (name: string) => void
   onSchliessen: () => void
 }) {
   const [neu, setNeu] = useState('')
-  const [farbe, setFarbe] = useState<string>(KATEGORIEFARBEN[0])
+  const [farbe, setFarbe] = useState<string>(FARBEN[0])
   const istEigen = (name: string) => p.liste.some((k) => k.name.toLowerCase() === name.toLowerCase())
   const istGesetzt = (name: string) => !!p.gesetzt?.some((k) => k.toLowerCase() === name.toLowerCase())
   const doppelt = istEigen(neu.trim()) || p.alle.some((k) => k.name.toLowerCase() === neu.trim().toLowerCase())
 
-  const faerben = (k: Kategorie, f: string) => {
-    // Eine Kategorie, die nur an Nachrichten hing, kommt mit der Farbwahl in die eigene Liste.
-    if (istEigen(k.name)) p.onListe(p.liste.map((x) => (x.name === k.name ? { ...x, farbe: f } : x)))
-    else p.onListe([...p.liste, { name: k.name, farbe: f }])
-  }
+  // Eine Kategorie, die nur an Nachrichten hing, kommt mit der Farbwahl in die Liste.
+  const faerben = (k: Kategorie, f: string) => (istEigen(k.name) ? p.onFaerben(k, f) : p.onAnlegen(k.name, f))
 
   const anlegen = () => {
     const name = neu.trim()
     if (!name || doppelt) return
-    p.onListe([...p.liste, { name, farbe }])
+    p.onAnlegen(name, farbe)
     setNeu('')
   }
 
@@ -65,7 +69,10 @@ export function Kategorienliste(p: {
             <p className="kat-hinweis">
               {p.gesetzt
                 ? 'Ein Häkchen weist die Kategorie der gewählten Nachricht zu.'
-                : 'Wählen Sie eine Nachricht, um ihr Kategorien zuzuweisen.'}
+                : 'Wählen Sie eine Nachricht, um ihr Kategorien zuzuweisen.'}{' '}
+              {p.imPostfach
+                ? 'Die Liste gilt für das ganze Postfach, auch in Outlook.'
+                : 'Die Liste gilt nur in diesem Programm; das Cockpit kennt die Postfachliste noch nicht.'}
             </p>
             <ul className="kat-liste">
               {p.alle.map((k) => (
@@ -83,7 +90,7 @@ export function Kategorienliste(p: {
                     icon={<Delete16Regular />}
                     aria-label={`«${k.name}» aus der Liste entfernen`}
                     disabled={!istEigen(k.name)}
-                    onClick={() => p.onListe(p.liste.filter((x) => x.name !== k.name))}
+                    onClick={() => p.onEntfernen(k)}
                   />
                 </li>
               ))}
@@ -124,7 +131,7 @@ function Farbwahl({ farbe, onFarbe }: { farbe: string; onFarbe: (f: string) => v
       </MenuTrigger>
       <MenuPopover>
         <MenuList className="kat-farben">
-          {KATEGORIEFARBEN.map((f) => (
+          {FARBEN.map((f) => (
             <MenuItem key={f} onClick={() => onFarbe(f)} aria-label={f}>
               <span className="mb-farbe" style={{ background: f }} />
             </MenuItem>
