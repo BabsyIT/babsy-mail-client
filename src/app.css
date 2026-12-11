@@ -310,6 +310,7 @@ button:focus-visible,
 
 .mb-gruppen {
   display: flex;
+  flex: 1;
   align-items: stretch;
   min-width: 0;
   overflow: hidden;
@@ -317,6 +318,7 @@ button:focus-visible,
 
 .mb-gruppe {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   padding: 0 6px;
   border-right: 1px solid var(--linie);
@@ -344,6 +346,14 @@ button:focus-visible,
   font-size: 11px;
   color: var(--colorNeutralForeground3);
   text-align: center;
+  white-space: nowrap;
+}
+
+.mb-gruppe-zu .mb-gross {
+  min-width: 64px;
+}
+
+.mb-gruppe-zu .mb-label {
   white-space: nowrap;
 }
 
@@ -1822,4 +1832,26 @@ button:focus-visible,
 
 .titelleiste.mac {
   padding-left: 80px;
+}
+
+/* ── Eigene Fenster (Lesen, Verfassen) ───────────────────────── */
+
+.eigenes-fenster {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--flaeche);
+}
+
+/* Unter macOS stehen die Ampelknöpfe des Systems links in der Leiste. */
+.fenster-titel.mac {
+  padding-left: 80px;
+}
+
+.eigenes-fenster .fenster-titel {
+  height: 32px;
+}
+
+.nf-laedt {
+  margin: 80px auto;
 }

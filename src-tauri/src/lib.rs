@@ -33,6 +33,58 @@ fn abmelden(zustand: State<'_, Zustand>) {
     sitzung::vergessen(&zustand.ordner);
 }
 
+/// Öffnet ein eigenes Fenster für Lesen oder Verfassen. Es lädt dieselbe
+/// Seite wie das Hauptfenster; die Adresse sagt ihm, was es ist.
+#[tauri::command]
+async fn fenster_oeffnen(
+    app: tauri::AppHandle,
+    art: String,
+    parameter: std::collections::HashMap<String, String>,
+) -> Result<(), String> {
+    let (breite, hoehe, min_b, min_h) = match art.as_str() {
+        "lesen" => (900.0, 720.0, 520.0, 400.0),
+        "verfassen" => (980.0, 760.0, 640.0, 480.0),
+        _ => return Err(format!("Unbekannte Fensterart: {art}")),
+    };
+    let mut abfrage = url::form_urlencoded::Serializer::new(String::new());
+    abfrage.append_pair("fenster", &art);
+    for (k, v) in &parameter {
+        abfrage.append_pair(k, v);
+    }
+    // Fortlaufende Nummer: Die Fenster heissen «lesen-3», «verfassen-7»; auf
+    // diese Muster sind die Rechte in capabilities/default.json gemünzt.
+    static ZAEHLER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    let nr = ZAEHLER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let bauer = WebviewWindowBuilder::new(
+        &app,
+        format!("{art}-{nr}"),
+        tauri::WebviewUrl::App(format!("index.html?{}", abfrage.finish()).into()),
+    )
+    .title("Babsy Mail")
+    .inner_size(breite, hoehe)
+    .min_inner_size(min_b, min_h);
+    #[cfg(target_os = "macos")]
+    let bauer = bauer.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    #[cfg(not(target_os = "macos"))]
+    let bauer = bauer.decorations(false);
+    links_nach_aussen(&app, bauer).build().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Links in Mails öffnen im Standardbrowser, nie in einem Fenster des Programms.
+fn links_nach_aussen<'a, R: tauri::Runtime, M: Manager<R>>(
+    app: &tauri::AppHandle<R>,
+    bauer: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    let oeffner = app.clone();
+    bauer.on_new_window(move |url, _| {
+        if matches!(url.scheme(), "http" | "https" | "mailto") {
+            let _ = oeffner.opener().open_url(url.as_str(), None::<&str>);
+        }
+        NewWindowResponse::Deny
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -52,23 +104,24 @@ pub fn run() {
             });
 
             // Das Hauptfenster entsteht hier statt aus der Konfiguration, weil
-            // nur so ein Link-Handler daran hängt: Links in Mails öffnen im
-            // Standardbrowser, nie in einem Fenster des Programms.
+            // nur so der Link-Handler daran hängt.
             let konfig = app.config().app.windows.iter().find(|w| w.label == "main").cloned().expect("Fenster «main» in tauri.conf.json");
-            let oeffner = app.handle().clone();
-            WebviewWindowBuilder::from_config(app.handle(), &konfig)?
-                .on_new_window(move |url, _| {
-                    if matches!(url.scheme(), "http" | "https" | "mailto") {
-                        let _ = oeffner.opener().open_url(url.as_str(), None::<&str>);
-                    }
-                    NewWindowResponse::Deny
-                })
-                .build()?;
+            let haupt = links_nach_aussen(app.handle(), WebviewWindowBuilder::from_config(app.handle(), &konfig)?).build()?;
+            // Wie Outlook: Mit dem Hauptfenster geht das Programm zu, auch wenn
+            // noch Lese- oder Verfassen-Fenster offen sind. Entwürfe sichern
+            // sich alle zwei Minuten selbst ins Postfach.
+            let griff = app.handle().clone();
+            haupt.on_window_event(move |e| {
+                if let tauri::WindowEvent::Destroyed = e {
+                    griff.exit(0);
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             sitzung,
             abmelden,
+            fenster_oeffnen,
             anmeldung::anmelden,
             anmeldung::anmeldung_abbrechen,
             cockpit::cockpit,

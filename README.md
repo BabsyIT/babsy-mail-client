@@ -33,7 +33,7 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 | Etappe | Inhalt |
 |---|---|
 | **Modell** ✅ | Outlook-2024-Oberfläche in Babsy-Farben, Beispieldaten, Tastenkürzel, KeyTips, Verfassen, Backstage, Farbschemata |
-| **1** 🚧 | Anmeldung (Passkey, Sicherheitsschlüssel), Daten aus `/api/mailbox-client`, Verfassen über Entwürfe, Anlagen öffnen, speichern und anfügen. Noch offen: eigene Fenster für Lesen und Verfassen, Menüband-Überlauf |
+| **1** ✅ | Anmeldung (Passkey, Sicherheitsschlüssel), Daten aus `/api/mailbox-client`, Verfassen über Entwürfe mit automatischem Sichern, Anlagen öffnen, speichern und anfügen, eigene Fenster für Lesen und Verfassen, Menüband-Überlauf |
 | 2 | Mail vollständig: Unterhaltungen, Kennzeichnen und Kategorien serverseitig, Suche mit Filtern, Regeln, Abwesenheitsnotiz |
 | 3 | Kalender |
 | 4 | Personen und Aufgaben |
@@ -71,6 +71,7 @@ Die Installer für alle drei Systeme baut GitHub Actions bei jedem Push (`.githu
 | Pfad | Inhalt |
 |---|---|
 | `src/components/` | Oberfläche: Titelleiste, Menüband, Ordnerbereich, Mailliste, Lesebereich, Verfassen, Backstage |
+| `src/Nebenfenster.tsx` | Die eigenen Fenster für Lesen und Verfassen (`index.html?fenster=…`) |
 | `src/data/` | Datentypen (deckungsgleich mit dem Cockpit), Datenquelle, Beispieldaten |
 | `src/lib/` | Reine Logik mit Tests daneben |
 | `src/theme.ts` | Babsy-Farben als Fluent-Theme |

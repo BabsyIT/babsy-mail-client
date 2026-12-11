@@ -23,30 +23,15 @@ import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
 import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.ts'
 import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
 import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
-import { dunklesTheme, hellesTheme, type Farbschema } from './theme.ts'
-
-/** Merkt sich Einstellungen über einen Neustart hinweg — wie Outlook. */
-function useGemerkt<T>(schluessel: string, anfang: T) {
-  const [wert, setWert] = useState<T>(() => {
-    try {
-      const roh = localStorage.getItem(`babsy-mail.${schluessel}`)
-      return roh ? (JSON.parse(roh) as T) : anfang
-    } catch {
-      return anfang
-    }
-  })
-  useEffect(() => {
-    localStorage.setItem(`babsy-mail.${schluessel}`, JSON.stringify(wert))
-  }, [schluessel, wert])
-  return [wert, setWert] as const
-}
+import { istMac, useGemerkt, useSchema } from './lib/einstellungen.ts'
+import { aufAenderung, oeffneFenster } from './lib/fenster.ts'
+import { verfassenImFenster } from './Nebenfenster.tsx'
+import type { Farbschema } from './theme.ts'
 
 function istEingabe(el: EventTarget | null) {
   const e = el as HTMLElement | null
   return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.isContentEditable)
 }
-
-const istMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform)
 
 export function App() {
   const toasterId = useId('hinweise')
@@ -108,9 +93,7 @@ export function App() {
   )
   const [zugeklappt, setZugeklappt] = useGemerkt<string[]>('zugeklappt', desktop ? [] : ['hr@babsy.ch', 'it@babsy.ch'])
 
-  const systemDunkel = useMemo(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false, [])
-  const schema = farbschema === 'system' ? (systemDunkel ? 'schwarz' : 'bunt') : farbschema
-  const dunkel = schema === 'dunkelgrau' || schema === 'schwarz'
+  const { schema, dunkel, theme } = useSchema(farbschema)
 
   // ── Daten ────────────────────────────────────────────────────
   const [postfaecher, setPostfaecher] = useState<Mailbox[]>([])
@@ -342,12 +325,15 @@ export function App() {
   /** Von welchem Postfach aus geantwortet wird: dem, in dem die Mail liegt — sofern man dort senden darf. */
   const absenderFuer = () => (aktuelleBox?.canSendAs ? aktuelleBox.address : (eigenes?.address ?? ''))
 
+  // Im Desktopprogramm öffnen Lesen und Verfassen eigene Fenster wie in
+  // Outlook — beliebig viele nebeneinander. Im Modell (Browser) bleibt es
+  // beim Fenster im Fenster.
   const verfassen = (mailbox: string, art: EntwurfArt, bezugId?: string) => {
-    if (entwurf) return hinweis('Es ist bereits eine Nachricht in Bearbeitung.')
+    if (!desktop && entwurf) return hinweis('Es ist bereits eine Nachricht in Bearbeitung.')
     return versuche(async () => {
       setStatus('Entwurf wird angelegt …')
-      const id = await quelle.entwurfAnlegen(mailbox, art, bezugId)
-      setEntwurf({ mailbox, id, art })
+      if (desktop) await verfassenImFenster(quelle, mailbox, art, bezugId)
+      else setEntwurf({ mailbox, id: await quelle.entwurfAnlegen(mailbox, art, bezugId), art })
       setStatus('Bereit.')
     })
   }
@@ -404,7 +390,27 @@ export function App() {
 
   const klappen = (id: string) => setZugeklappt((z) => (z.includes(id) ? z.filter((x) => x !== id) : [...z, id]))
 
-  const oeffnen = (id: string) => versuche(async () => setGeoeffnet(await quelle.nachricht(auswahl.mailbox, id)))
+  const oeffnen = (id: string) =>
+    versuche(async () =>
+      desktop ? oeffneFenster('lesen', { mailbox: auswahl.mailbox, id }) : setGeoeffnet(await quelle.nachricht(auswahl.mailbox, id)),
+    )
+
+  // Was Lese- und Verfassen-Fenster ändern, zeigt das Hauptfenster gleich an.
+  useEffect(() => {
+    let ab: (() => void) | undefined
+    let aktiv = true
+    aufAenderung((a) => {
+      if (a.hinweis) {
+        hinweis(a.hinweis)
+        setStatus(a.hinweis)
+      }
+      neuLaden()
+    }).then((f) => (aktiv ? (ab = f) : f()))
+    return () => {
+      aktiv = false
+      ab?.()
+    }
+  }, [hinweis, neuLaden])
 
   const nichtImModell = (was: string) => hinweis(`${was}: kommt in einer späteren Etappe.`)
 
@@ -540,7 +546,7 @@ export function App() {
 
   if (desktop && !angemeldet) {
     return (
-      <FluentProvider theme={dunkel ? dunklesTheme : hellesTheme} className={`schema schema-${schema}`}>
+      <FluentProvider theme={theme} className={`schema schema-${schema}`}>
         {angemeldet === null && (
           <Anmeldung
             hinweis={abgelaufen}
@@ -561,7 +567,7 @@ export function App() {
     // Fluent gibt die Klassen des Providers an Menüs und Hinweise weiter, die
     // es ausserhalb rendert. Stünde dort «app», legte sich jedes offene Menü
     // als unsichtbares Raster über das ganze Fenster.
-    <FluentProvider theme={dunkel ? dunklesTheme : hellesTheme} className={`schema schema-${schema}`}>
+    <FluentProvider theme={theme} className={`schema schema-${schema}`}>
       <Toaster toasterId={toasterId} position="bottom-end" />
       <div className="app">
       <Titelleiste

@@ -1,6 +1,7 @@
 import { Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, Tooltip } from '@fluentui/react-components'
-import { ChevronDown16Regular, ChevronUp16Regular } from '@fluentui/react-icons'
-import type { ReactElement } from 'react'
+import { ChevronDown16Regular, ChevronUp16Regular, MoreHorizontal20Regular } from '@fluentui/react-icons'
+import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
+import { zuzuklappen } from '../lib/menueband.ts'
 
 /**
  * Das Menüband wie in Outlook 2024: Reiter, darunter benannte Gruppen mit
@@ -141,6 +142,73 @@ function Schaltflaeche({ b, keytip, vereinfacht }: { b: Befehl; keytip: boolean;
   )
 }
 
+/** Die Befehle einer Gruppe als Menüeinträge — für eine zugeklappte Gruppe. */
+function Eintraege({ befehle }: { befehle: Befehl[] }) {
+  return (
+    <>
+      {befehle.map((b) =>
+        b.menu ? (
+          <Menu key={b.id}>
+            <MenuTrigger disableButtonEnhancement>
+              <MenuItem icon={b.icon} disabled={b.deaktiviert}>
+                {b.label}
+              </MenuItem>
+            </MenuTrigger>
+            <MenuPopover>
+              <MenuList>
+                {b.aktion && <MenuItem onClick={b.aktion}>{b.label}</MenuItem>}
+                {b.menu.map((m) => (
+                  <MenuItem key={m.label} onClick={m.aktion} disabled={m.deaktiviert}>
+                    {m.gewaehlt ? '✓ ' : ''}
+                    {m.label}
+                  </MenuItem>
+                ))}
+              </MenuList>
+            </MenuPopover>
+          </Menu>
+        ) : (
+          <MenuItem key={b.id} icon={b.icon} onClick={b.aktion} disabled={b.deaktiviert}>
+            {b.label}
+          </MenuItem>
+        ),
+      )}
+    </>
+  )
+}
+
+/**
+ * Zugeklappte Gruppe wie in Office: eine grosse Schaltfläche mit dem Symbol
+ * des ersten Befehls und dem Gruppennamen; das Menü zeigt die ganze Gruppe.
+ */
+function ZugeklappteGruppe({ g, befehle }: { g: Gruppe; befehle: Befehl[] }) {
+  return (
+    <div className="mb-gruppe mb-gruppe-zu">
+      <div className="mb-gruppe-inhalt">
+        <Menu positioning="below-start">
+          <MenuTrigger disableButtonEnhancement>
+            <button type="button" className="mb-befehl mb-gross">
+              <span className="mb-icon">{befehle[0].icon}</span>
+              <span className="mb-label">
+                {g.label}
+                <ChevronDown16Regular className="mb-pfeil" />
+              </span>
+            </button>
+          </MenuTrigger>
+          <MenuPopover>
+            <MenuList>
+              <Eintraege befehle={befehle} />
+            </MenuList>
+          </MenuPopover>
+        </Menu>
+      </div>
+      <div className="mb-gruppe-label">{g.label}</div>
+    </div>
+  )
+}
+
+/** Breite einer zugeklappten Gruppe bzw. des «Weitere»-Knopfs im vereinfachten Menüband. */
+const ZU_BREITE = { klassisch: 76, vereinfacht: 40 }
+
 /** Kleine Schaltflächen stehen in Spalten zu dritt untereinander. */
 function spalten(befehle: Befehl[]): Befehl[][] {
   const ergebnis: Befehl[][] = []
@@ -162,6 +230,44 @@ export function Menueband({ reiter, aktiv, onReiter, datei, layout, onLayout, ke
   const aktuell = reiter.find((r) => r.id === aktiv) ?? reiter[0]
   const vereinfacht = layout === 'vereinfacht'
   const befehlKeytips = typeof keytips === 'object' && keytips?.reiter === aktuell.id
+
+  const gruppen = aktuell.gruppen
+    .map((g) => ({ g, befehle: vereinfacht ? g.befehle.filter((b) => !b.nurKlassisch) : g.befehle }))
+    .filter((x) => x.befehle.length > 0)
+
+  // Überlauf: Zuerst alles offen zeichnen und die Breiten merken, dann so
+  // viele Gruppen von rechts zuklappen, wie nötig. Die gemerkten Breiten
+  // gelten, bis Reiter oder Layout wechseln — so springt nichts beim Ziehen.
+  const flaeche = useRef<HTMLDivElement>(null)
+  const breiten = useRef<number[] | null>(null)
+  const [zu, setZu] = useState(0)
+  const schluessel = `${aktuell.id}|${layout}|${gruppen.map((x) => `${x.g.label}:${x.befehle.length}`).join(',')}`
+  const [gemessenFuer, setGemessenFuer] = useState('')
+
+  useLayoutEffect(() => {
+    if (gemessenFuer !== schluessel) {
+      breiten.current = null
+      setZu(0)
+      setGemessenFuer(schluessel)
+      return
+    }
+    const el = flaeche.current
+    if (!el) return
+    if (!breiten.current) {
+      breiten.current = [...el.querySelectorAll<HTMLElement>(':scope > .mb-gruppe')].map((g) => g.offsetWidth)
+    }
+    const rechnen = () => {
+      if (!breiten.current) return
+      setZu(zuzuklappen(breiten.current, el.clientWidth, ZU_BREITE[layout], vereinfacht))
+    }
+    rechnen()
+    const ro = new ResizeObserver(rechnen)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [schluessel, gemessenFuer, layout, vereinfacht])
+
+  const offen = gruppen.slice(0, gruppen.length - zu)
+  const zugeklappt = gruppen.slice(gruppen.length - zu)
 
   return (
     <div className={`menueband ${vereinfacht ? 'vereinfacht' : 'klassisch'}`}>
@@ -187,30 +293,54 @@ export function Menueband({ reiter, aktiv, onReiter, datei, layout, onLayout, ke
         ))}
       </div>
       <div className="mb-flaeche" role="tabpanel">
-        <div className="mb-gruppen">
-          {aktuell.gruppen.map((g, gi) => {
-            const befehle = vereinfacht ? g.befehle.filter((b) => !b.nurKlassisch) : g.befehle
-            if (befehle.length === 0) return null
-            return (
-              <div className="mb-gruppe" key={g.label}>
-                {vereinfacht && gi > 0 && <span className="mb-trenner-einfach" />}
-                <div className="mb-gruppe-inhalt">
-                  {vereinfacht
-                    ? befehle.map((b) => (
-                        <Schaltflaeche key={b.id} b={b} keytip={befehlKeytips} vereinfacht />
-                      ))
-                    : spalten(befehle).map((spalte, si) => (
-                        <div className="mb-spalte" key={si}>
-                          {spalte.map((b) => (
-                            <Schaltflaeche key={b.id} b={b} keytip={befehlKeytips} vereinfacht={false} />
-                          ))}
-                        </div>
-                      ))}
-                </div>
-                {!vereinfacht && <div className="mb-gruppe-label">{g.label}</div>}
+        <div className="mb-gruppen" ref={flaeche}>
+          {offen.map(({ g, befehle }, gi) => (
+            <div className="mb-gruppe" key={g.label}>
+              {vereinfacht && gi > 0 && <span className="mb-trenner-einfach" />}
+              <div className="mb-gruppe-inhalt">
+                {vereinfacht
+                  ? befehle.map((b) => <Schaltflaeche key={b.id} b={b} keytip={befehlKeytips} vereinfacht />)
+                  : spalten(befehle).map((spalte, si) => (
+                      <div className="mb-spalte" key={si}>
+                        {spalte.map((b) => (
+                          <Schaltflaeche key={b.id} b={b} keytip={befehlKeytips} vereinfacht={false} />
+                        ))}
+                      </div>
+                    ))}
               </div>
-            )
-          })}
+              {!vereinfacht && <div className="mb-gruppe-label">{g.label}</div>}
+            </div>
+          ))}
+          {!vereinfacht && zugeklappt.map(({ g, befehle }) => <ZugeklappteGruppe key={g.label} g={g} befehle={befehle} />)}
+          {vereinfacht && zugeklappt.length > 0 && (
+            <div className="mb-gruppe mb-weitere">
+              <Menu positioning="below-end">
+                <MenuTrigger disableButtonEnhancement>
+                  <button type="button" className="mb-befehl mb-einfach" aria-label="Weitere Befehle">
+                    <span className="mb-icon">
+                      <MoreHorizontal20Regular />
+                    </span>
+                  </button>
+                </MenuTrigger>
+                <MenuPopover>
+                  <MenuList>
+                    {zugeklappt.map(({ g, befehle }) => (
+                      <Menu key={g.label}>
+                        <MenuTrigger disableButtonEnhancement>
+                          <MenuItem>{g.label}</MenuItem>
+                        </MenuTrigger>
+                        <MenuPopover>
+                          <MenuList>
+                            <Eintraege befehle={befehle} />
+                          </MenuList>
+                        </MenuPopover>
+                      </Menu>
+                    ))}
+                  </MenuList>
+                </MenuPopover>
+              </Menu>
+            </div>
+          )}
         </div>
         <Tooltip
           content={vereinfacht ? 'Klassisches Menüband' : 'Vereinfachtes Menüband'}
