@@ -25,6 +25,10 @@ Guidelines. Daten kommen aus dem Management Cockpit
   den Befehl `cockpit` (`src-tauri/src/cockpit.rs`), der nur
   `/api/mailbox-client/…` und `/api/mobile/sitzung` durchlässt. Kein `fetch`
   aus dem Webview ans Cockpit.
+- **Eigene Fenster** (Lesen, Verfassen) laden dieselbe Seite mit
+  `?fenster=lesen|verfassen`, haben eine eigene Datenquelle und melden
+  Änderungen mit `meldeAenderung` ans Hauptfenster. Ihre Namen folgen den
+  Mustern `lesen-*` / `verfassen-*` aus `capabilities/default.json`.
 - **Abmelden löscht nur das lokale Token**, nicht die Sitzung im Cockpit —
   die teilt sich das Programm mit der Cockpit-App auf dem Telefon.
 

@@ -38,6 +38,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { EntwurfArt, EntwurfDaten, MailQuelle } from '../data/quelle.ts'
 import type { Mailbox } from '../data/types.ts'
 import { groesse } from '../lib/darstellung.ts'
+import { beimSchliessen } from '../lib/fenster.ts'
+import { EigenesFenster } from './EigenesFenster.tsx'
 import { Fenster } from './Fenster.tsx'
 import { Menueband, type Reiter } from './Menueband.tsx'
 
@@ -56,6 +58,8 @@ interface Props {
   /** `true`, wenn der Entwurf im Ordner «Entwürfe» liegen bleibt. */
   onSchliessen: (gespeichert: boolean) => void
   onHinweis: (text: string) => void
+  /** Im eigenen Systemfenster statt als Fenster im Hauptfenster. */
+  eigenesFenster?: boolean
 }
 
 const adressen = (s: string) =>
@@ -90,7 +94,7 @@ function editorDokument(html: string) {
  * Ereignis-Attribute still. `allow-same-origin` braucht es, damit das Menüband
  * den Text formatieren und wir ihn zum Speichern auslesen können.
  */
-export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliessen, onHinweis }: Props) {
+export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliessen, onHinweis, eigenesFenster }: Props) {
   const [mailbox, setMailbox] = useState(entwurf.mailbox)
   const [id, setId] = useState(entwurf.id)
   const [daten, setDaten] = useState<EntwurfDaten | null>(null)
@@ -100,7 +104,16 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
   const [reiter, setReiter] = useState('nachricht')
   const [beschaeftigt, setBeschaeftigt] = useState<string | null>(null)
   const [fragen, setFragen] = useState(false)
+  /** Seit dem letzten ausdrücklichen Speichern geändert — dann fragt Schliessen nach. */
   const geaendert = useRef(false)
+  /** Seit dem letzten Speichern (auch dem automatischen) geändert. */
+  const ungesichert = useRef(false)
+  /** Einmal ausdrücklich gespeichert: Der Entwurf soll bleiben. */
+  const behalten = useRef(false)
+  const aendern = () => {
+    geaendert.current = true
+    ungesichert.current = true
+  }
   const rahmen = useRef<HTMLIFrameElement>(null)
   const anRef = useRef<HTMLInputElement>(null)
 
@@ -136,7 +149,7 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
   const format = (befehl: string, wert?: string) => () => {
     rahmen.current?.contentWindow?.focus()
     dok()?.execCommand(befehl, false, wert)
-    geaendert.current = true
+    aendern()
   }
 
   const mitWarten = async (was: string, f: () => Promise<void>) => {
@@ -167,6 +180,8 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
     mitWarten('Wird gespeichert …', async () => {
       await quelle.entwurfSpeichern(mailbox, id, inhalt())
       geaendert.current = false
+      ungesichert.current = false
+      behalten.current = true
       onHinweis('Im Ordner «Entwürfe» gespeichert.')
     })
 
@@ -176,7 +191,7 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
       if (!namen.length) return
       const neu = await quelle.entwurf(mailbox, id)
       setDaten((d) => (d ? { ...d, attachments: neu.attachments } : neu))
-      geaendert.current = true
+      aendern()
     })
 
   const entfernen = (anlageId: string) =>
@@ -203,13 +218,43 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
     })
   }
 
+  // Wie Outlook: Unverändert Geschlossenes verschwindet, Geändertes fragt nach.
   const schliessen = () => (geaendert.current ? setFragen(true) : verwerfen())
 
   const verwerfen = () =>
     mitWarten('Wird verworfen …', async () => {
+      // Einmal ausdrücklich gespeichert, bleibt der Entwurf in dieser Fassung.
+      if (behalten.current) return onSchliessen(true)
       await quelle.entwurfVerwerfen(mailbox, id).catch(() => {})
       onSchliessen(false)
     })
+
+  // Alle zwei Minuten still sichern, wie Outlook. Ein abgestürztes Programm
+  // oder ein geschlossenes Hauptfenster kostet so höchstens zwei Minuten Text.
+  const sichernRef = useRef<() => void>(() => {})
+  sichernRef.current = () => {
+    if (!ungesichert.current || beschaeftigt || !daten) return
+    ungesichert.current = false
+    quelle.entwurfSpeichern(mailbox, id, inhalt()).catch(() => (ungesichert.current = true))
+  }
+  useEffect(() => {
+    const t = setInterval(() => sichernRef.current(), 120_000)
+    return () => clearInterval(t)
+  }, [])
+
+  // Im eigenen Fenster: Das Kreuz des Systems und Alt+F4 fragen genauso nach.
+  const schliessenRef = useRef(schliessen)
+  schliessenRef.current = schliessen
+  useEffect(() => {
+    if (!eigenesFenster) return
+    let ab: (() => void) | undefined
+    let aktiv = true
+    beimSchliessen(() => schliessenRef.current()).then((f) => (aktiv ? (ab = f) : f()))
+    return () => {
+      aktiv = false
+      ab?.()
+    }
+  }, [eigenesFenster])
 
   const speichernUndSchliessen = () =>
     mitWarten('Wird gespeichert …', async () => {
@@ -235,7 +280,7 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
     const d = dok()
     if (!d) return
     d.designMode = 'on'
-    d.addEventListener('input', () => (geaendert.current = true))
+    d.addEventListener('input', aendern)
     d.addEventListener('keydown', (e) => tastenRef.current(e))
     // Bei Antworten steht die Schreibmarke oben im Text, bei Neuem im «An»-Feld — wie Outlook.
     if (entwurf.art === 'new' && !an) anRef.current?.focus()
@@ -331,9 +376,10 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
   ]
 
   const titel = `${betreff || 'Unbenannt'} – Nachricht (HTML)`
+  const Rahmen = eigenesFenster ? EigenesFenster : Fenster
 
   return (
-    <Fenster titel={titel} onSchliessen={schliessen}>
+    <Rahmen titel={titel} onSchliessen={schliessen}>
       <div className="verfassen" onKeyDown={tasten}>
         <Menueband
           reiter={reiterListe.map((r) => (r.gruppen.length ? r : { ...r, gruppen: [{ label: 'Etappe 2', befehle: [] }] }))}
@@ -370,17 +416,17 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
             </div>
             <div className="vf-feld">
               <button type="button" className="vf-label">An</button>
-              <input ref={anRef} value={an} onChange={(e) => ((geaendert.current = true), setAn(e.target.value))} aria-label="An" />
+              <input ref={anRef} value={an} onChange={(e) => (aendern(), setAn(e.target.value))} aria-label="An" />
             </div>
             <div className="vf-feld">
               <button type="button" className="vf-label">Cc</button>
-              <input value={cc} onChange={(e) => ((geaendert.current = true), setCc(e.target.value))} aria-label="Cc" />
+              <input value={cc} onChange={(e) => (aendern(), setCc(e.target.value))} aria-label="Cc" />
             </div>
           </div>
         </div>
         <div className="vf-feld vf-betreff">
           <span className="vf-label vf-label-text">Betreff</span>
-          <input value={betreff} onChange={(e) => ((geaendert.current = true), setBetreff(e.target.value))} aria-label="Betreff" />
+          <input value={betreff} onChange={(e) => (aendern(), setBetreff(e.target.value))} aria-label="Betreff" />
         </div>
         {(daten?.attachments.length ?? 0) > 0 && (
           <div className="vf-anlagen">
@@ -431,6 +477,6 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
           </DialogBody>
         </DialogSurface>
       </Dialog>
-    </Fenster>
+    </Rahmen>
   )
 }
