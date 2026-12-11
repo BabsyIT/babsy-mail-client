@@ -46,6 +46,8 @@ interface Props {
   onSortierung: (s: Sortierung) => void
   onUmkehren: () => void
   suche: string
+  /** Ältere Nachrichten nachladen; fehlt, wenn alles geladen ist. */
+  onWeitere?: () => void
 }
 
 const SORTNAMEN: Record<Sortierung, string> = { datum: 'Datum', von: 'Von', betreff: 'Betreff' }
@@ -214,6 +216,11 @@ export function Mailliste(p: Props) {
               ))}
           </div>
         ))}
+        {p.onWeitere && (
+          <button type="button" className="ml-weitere" onClick={p.onWeitere}>
+            Weitere Elemente laden
+          </button>
+        )}
       </div>
     </section>
   )

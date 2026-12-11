@@ -52,7 +52,8 @@ jobs:
         if: matrix.name == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          # libdbus-1-dev: Schlüsselbund (Secret Service) für das Sitzungstoken
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
 
       - uses: actions/setup-node@v5
         with:
@@ -68,6 +69,14 @@ jobs:
           workspaces: src-tauri
 
       - run: npm ci
+
+      - name: Rust-Tests
+        if: matrix.name == 'linux'
+        working-directory: src-tauri
+        run: |
+          mkdir -p ../dist
+          cargo test
+
       - run: npx tauri build ${{ matrix.args }}
 
       - uses: actions/upload-artifact@v7

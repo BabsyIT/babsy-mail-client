@@ -19,11 +19,12 @@
         "minWidth": 960,
         "minHeight": 600,
         "center": true,
-        "decorations": false
+        "decorations": false,
+        "create": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://cockpit.babsy.ch https://cockpit.test.babsy.ch https://login.microsoftonline.com; frame-src 'self' about:"
+      "csp": "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; frame-src 'self' about:"
     }
   },
   "bundle": {

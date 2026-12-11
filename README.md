@@ -28,16 +28,29 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 
 ## Stand
 
-**Anklickbares Modell mit Beispieldaten.** Oberfläche und Bedienung stehen, die Daten sind erfunden. Die Anbindung ans Cockpit kommt mit Etappe 1.
+**Etappe 1: echte Postfächer.** Das Desktopprogramm meldet sich an und arbeitet mit den Daten aus dem Cockpit. Im Browser (`npm run dev`) läuft weiter das Modell mit Beispieldaten.
 
 | Etappe | Inhalt |
 |---|---|
 | **Modell** ✅ | Outlook-2024-Oberfläche in Babsy-Farben, Beispieldaten, Tastenkürzel, KeyTips, Verfassen, Backstage, Farbschemata |
-| 1 | Anmeldung über Entra, Daten aus `/api/mailbox-client`, eigene Fenster für Lesen und Verfassen, Menüband-Überlauf |
+| **1** 🚧 | Anmeldung (Passkey, Sicherheitsschlüssel), Daten aus `/api/mailbox-client`, Verfassen über Entwürfe, Anlagen öffnen, speichern und anfügen. Noch offen: eigene Fenster für Lesen und Verfassen, Menüband-Überlauf |
 | 2 | Mail vollständig: Unterhaltungen, Kennzeichnen und Kategorien serverseitig, Suche mit Filtern, Regeln, Abwesenheitsnotiz |
 | 3 | Kalender |
 | 4 | Personen und Aufgaben |
 | 5 | Offline, Benachrichtigungen, signierte Installer |
+
+## Anmeldung
+
+Wie die Cockpit-App: Microsoft Entra mit PKCE, das Token geht einmal an `POST /api/mobile/auth`, danach arbeitet das Programm mit einer Cockpit-Sitzung (30 Tage). Die liegt im Schlüsselbund des Systems; das Entra-Token wird nicht gespeichert.
+
+| System | Anmeldeseite | Rückleitung |
+|---|---|---|
+| Windows | eigenes Fenster (WebView2, Passkeys über Windows Hello) | `https://login.microsoftonline.com/common/oauth2/nativeclient` |
+| macOS, Linux | Standardbrowser | `http://localhost:<zufälliger Port>` |
+
+«Im Browser anmelden» gibt es auch unter Windows. Beide Rückleitungen müssen in der App-Registrierung des Cockpits unter *Authentifizierung → Mobile- und Desktopanwendungen* eingetragen sein.
+
+Wer sich zum ersten Mal anmeldet, muss vorher einmal im Cockpit im Browser angemeldet gewesen sein — erst dann hat das Cockpit das Token, mit dem es die Postfächer liest.
 
 ## Bauen
 
@@ -46,7 +59,8 @@ npm install
 npm run dev          # im Browser: http://localhost:1420
 npm test             # reine Logik, node:test
 npm run typecheck
-npx tauri dev        # als Desktop-Programm (braucht Rust und unter Linux webkit2gtk)
+npx tauri dev        # als Desktop-Programm (braucht Rust und unter Linux webkit2gtk, libdbus)
+cd src-tauri && cargo test
 npx tauri build      # Installer für das eigene System
 ```
 
@@ -60,7 +74,9 @@ Die Installer für alle drei Systeme baut GitHub Actions bei jedem Push (`.githu
 | `src/data/` | Datentypen (deckungsgleich mit dem Cockpit), Datenquelle, Beispieldaten |
 | `src/lib/` | Reine Logik mit Tests daneben |
 | `src/theme.ts` | Babsy-Farben als Fluent-Theme |
-| `src-tauri/` | Das Desktop-Gerüst (Tauri 2) |
+| `src-tauri/src/anmeldung.rs` | Anmeldung bei Entra, Tausch gegen die Cockpit-Sitzung |
+| `src-tauri/src/cockpit.rs` | Alle Anfragen ans Cockpit, Anlagen öffnen, speichern, anfügen |
+| `src-tauri/src/sitzung.rs` | Sitzungstoken im Schlüsselbund |
 | `assets/` | Programmsymbol |
 
 React mit [Fluent UI](https://react.fluentui.dev) und den [Fluent-Icons](https://github.com/microsoft/fluentui-system-icons) (beide MIT) — dieselben Bausteine, mit denen Microsoft seine Office-Oberflächen baut. Name, Logo und Office-Symbole von Microsoft verwenden wir nicht.

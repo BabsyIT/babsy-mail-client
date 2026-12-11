@@ -1,8 +1,24 @@
-import { Menu, MenuItemRadio, MenuList, MenuPopover, MenuTrigger } from '@fluentui/react-components'
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogContent,
+  DialogSurface,
+  DialogTitle,
+  Menu,
+  MenuItemRadio,
+  MenuList,
+  MenuPopover,
+  MenuTrigger,
+  Spinner,
+} from '@fluentui/react-components'
 import {
   Attach24Regular,
   Book24Regular,
   ChevronDown16Regular,
+  Dismiss12Regular,
+  Document20Regular,
   ClipboardPaste24Regular,
   Copy20Regular,
   Cut20Regular,
@@ -19,24 +35,26 @@ import {
   TextUnderline20Regular,
 } from '@fluentui/react-icons'
 import { useEffect, useRef, useState } from 'react'
-import type { Mailbox, NeueNachricht } from '../data/types.ts'
+import type { EntwurfArt, EntwurfDaten, MailQuelle } from '../data/quelle.ts'
+import type { Mailbox } from '../data/types.ts'
+import { groesse } from '../lib/darstellung.ts'
 import { Fenster } from './Fenster.tsx'
 import { Menueband, type Reiter } from './Menueband.tsx'
 
-export interface Entwurf {
-  von: string
-  an: string
-  cc: string
-  betreff: string
-  /** Zitat der ursprünglichen Nachricht — steht unter dem Schreibbereich. */
-  zitatHtml: string
+/** Ein offenes Verfassen-Fenster: welcher Entwurf in welchem Postfach. */
+export interface OffenerEntwurf {
+  mailbox: string
+  id: string
+  art: EntwurfArt
 }
 
 interface Props {
+  quelle: MailQuelle
+  entwurf: OffenerEntwurf
   postfaecher: Mailbox[]
-  entwurf: Entwurf
-  onSenden: (n: NeueNachricht) => void
-  onSchliessen: () => void
+  onGesendet: (von: string) => void
+  /** `true`, wenn der Entwurf im Ordner «Entwürfe» liegen bleibt. */
+  onSchliessen: (gespeichert: boolean) => void
   onHinweis: (text: string) => void
 }
 
@@ -46,26 +64,91 @@ const adressen = (s: string) =>
     .map((x) => x.trim())
     .filter(Boolean)
 
-/** Formatieren im Schreibbereich. `execCommand` gilt als veraltet, ist aber in allen drei Webviews vorhanden; Etappe 1 ersetzt es durch einen richtigen Editor. */
-const format = (befehl: string) => () => document.execCommand(befehl)
+/**
+ * Grundstil des Schreibbereichs. Steht mit eigener Kennung im Dokument und
+ * wird vor dem Speichern wieder entfernt — er gehört nicht in die Mail.
+ */
+const EDITOR_STIL = `<style id="babsy-editor">
+  html{background:#fff;color:#1f2323}
+  body{margin:0;padding:12px 16px 32px;font:11pt/1.45 Calibri,Carlito,"Segoe UI",sans-serif;word-wrap:break-word}
+  p{margin:0}
+  img{max-width:100%;height:auto}
+</style>`
 
-export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinweis }: Props) {
-  const [von, setVon] = useState(entwurf.von)
-  const [an, setAn] = useState(entwurf.an)
-  const [cc, setCc] = useState(entwurf.cc)
-  const [betreff, setBetreff] = useState(entwurf.betreff)
+function editorDokument(html: string) {
+  const voll = /<html[\s>]/i.test(html) ? html : `<!doctype html><html><head><meta charset="utf-8"></head><body>${html || '<p><br></p>'}</body></html>`
+  return /<head[^>]*>/i.test(voll) ? voll.replace(/<head[^>]*>/i, (m) => m + EDITOR_STIL) : voll.replace(/<html[^>]*>/i, (m) => `${m}<head>${EDITOR_STIL}</head>`)
+}
+
+/**
+ * Verfassen wie in Outlook, aber jeder Text liegt als Entwurf im Postfach.
+ * Bei Antworten steht das Zitat schon im Entwurf (von Graph gebaut) und ist
+ * mitbearbeitbar — so wie in Outlook auch.
+ *
+ * Der Schreibbereich ist ein `iframe` im Bearbeitungsmodus: Das Zitat ist
+ * fremdes HTML, und die Sandbox ohne `allow-scripts` hält dessen Skripte und
+ * Ereignis-Attribute still. `allow-same-origin` braucht es, damit das Menüband
+ * den Text formatieren und wir ihn zum Speichern auslesen können.
+ */
+export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliessen, onHinweis }: Props) {
+  const [mailbox, setMailbox] = useState(entwurf.mailbox)
+  const [id, setId] = useState(entwurf.id)
+  const [daten, setDaten] = useState<EntwurfDaten | null>(null)
+  const [an, setAn] = useState('')
+  const [cc, setCc] = useState('')
+  const [betreff, setBetreff] = useState('')
   const [reiter, setReiter] = useState('nachricht')
-  const [wichtig, setWichtig] = useState(false)
-  const text = useRef<HTMLDivElement>(null)
+  const [beschaeftigt, setBeschaeftigt] = useState<string | null>(null)
+  const [fragen, setFragen] = useState(false)
+  const geaendert = useRef(false)
+  const rahmen = useRef<HTMLIFrameElement>(null)
   const anRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    // Bei Antworten steht die Schreibmarke im Text, bei Neuem im «An»-Feld — wie Outlook.
-    if (entwurf.an) text.current?.focus()
-    else anRef.current?.focus()
-  }, [entwurf.an])
+    let aktiv = true
+    quelle
+      .entwurf(entwurf.mailbox, entwurf.id)
+      .then((d) => {
+        if (!aktiv) return
+        setDaten(d)
+        setAn(d.to.join('; '))
+        setCc(d.cc.join('; '))
+        setBetreff(d.subject)
+      })
+      .catch((e) => onHinweis(String(e.message ?? e)))
+    return () => {
+      aktiv = false
+    }
+  }, [quelle, entwurf.mailbox, entwurf.id, onHinweis])
 
-  const sendbare = postfaecher.filter((b) => b.canSendAs)
+  const dok = () => rahmen.current?.contentDocument ?? null
+
+  const html = () => {
+    const d = dok()
+    if (!d) return daten?.html ?? ''
+    const kopie = d.documentElement.cloneNode(true) as HTMLElement
+    kopie.querySelector('#babsy-editor')?.remove()
+    return `<!DOCTYPE html>${kopie.outerHTML}`
+  }
+
+  const inhalt = () => ({ to: adressen(an), cc: adressen(cc), subject: betreff, html: html() })
+
+  const format = (befehl: string, wert?: string) => () => {
+    rahmen.current?.contentWindow?.focus()
+    dok()?.execCommand(befehl, false, wert)
+    geaendert.current = true
+  }
+
+  const mitWarten = async (was: string, f: () => Promise<void>) => {
+    setBeschaeftigt(was)
+    try {
+      await f()
+    } catch (e) {
+      onHinweis(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBeschaeftigt(null)
+    }
+  }
 
   const senden = () => {
     if (adressen(an).length === 0) {
@@ -73,16 +156,98 @@ export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinw
       anRef.current?.focus()
       return
     }
-    onSenden({
-      mailbox: von,
-      to: adressen(an),
-      cc: adressen(cc),
-      subject: betreff,
-      html: (text.current?.innerHTML ?? '') + entwurf.zitatHtml,
+    return mitWarten('Wird gesendet …', async () => {
+      await quelle.entwurfSpeichern(mailbox, id, inhalt())
+      await quelle.entwurfSenden(mailbox, id)
+      onGesendet(mailbox)
     })
   }
 
-  const nicht = (was: string) => () => onHinweis(`${was} ist im Modell noch nicht verdrahtet.`)
+  const speichern = () =>
+    mitWarten('Wird gespeichert …', async () => {
+      await quelle.entwurfSpeichern(mailbox, id, inhalt())
+      geaendert.current = false
+      onHinweis('Im Ordner «Entwürfe» gespeichert.')
+    })
+
+  const anfuegen = () =>
+    mitWarten('Wird angefügt …', async () => {
+      const namen = await quelle.anlagenAnfuegen(mailbox, id)
+      if (!namen.length) return
+      const neu = await quelle.entwurf(mailbox, id)
+      setDaten((d) => (d ? { ...d, attachments: neu.attachments } : neu))
+      geaendert.current = true
+    })
+
+  const entfernen = (anlageId: string) =>
+    mitWarten('Wird entfernt …', async () => {
+      await quelle.anlageEntfernen(mailbox, id, anlageId)
+      setDaten((d) => d && { ...d, attachments: d.attachments.filter((a) => a.id !== anlageId) })
+    })
+
+  /**
+   * Absender wechseln heisst Postfach wechseln: Der Entwurf zieht in das
+   * neue um. Bei Antworten geht das nicht, ohne den Strang zu verlieren —
+   * dort bleibt das Postfach, in dem die Nachricht liegt.
+   */
+  const wechsleVon = (neu: string) => {
+    if (neu === mailbox) return
+    if (entwurf.art !== 'new') return onHinweis('Antworten gehen aus dem Postfach, in dem die Nachricht liegt.')
+    if (daten?.attachments.length) return onHinweis('Entfernen Sie zuerst die Anlagen, um den Absender zu wechseln.')
+    return mitWarten('Absender wird gewechselt …', async () => {
+      const neueId = await quelle.entwurfAnlegen(neu, 'new')
+      await quelle.entwurfSpeichern(neu, neueId, inhalt())
+      await quelle.entwurfVerwerfen(mailbox, id).catch(() => {})
+      setMailbox(neu)
+      setId(neueId)
+    })
+  }
+
+  const schliessen = () => (geaendert.current ? setFragen(true) : verwerfen())
+
+  const verwerfen = () =>
+    mitWarten('Wird verworfen …', async () => {
+      await quelle.entwurfVerwerfen(mailbox, id).catch(() => {})
+      onSchliessen(false)
+    })
+
+  const speichernUndSchliessen = () =>
+    mitWarten('Wird gespeichert …', async () => {
+      await quelle.entwurfSpeichern(mailbox, id, inhalt())
+      onSchliessen(true)
+    })
+
+  const tasten = (e: KeyboardEvent | React.KeyboardEvent) => {
+    if (((e.ctrlKey || e.metaKey) && e.key === 'Enter') || (e.altKey && (e.key === 's' || e.key === 'S'))) {
+      e.preventDefault()
+      senden()
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault()
+      speichern()
+    }
+  }
+  // Der Rahmen meldet seine Tasten über diese Referenz, damit sein einmal
+  // angemeldeter Listener immer den aktuellen Stand der Felder sieht.
+  const tastenRef = useRef(tasten)
+  tastenRef.current = tasten
+
+  const beimLaden = () => {
+    const d = dok()
+    if (!d) return
+    d.designMode = 'on'
+    d.addEventListener('input', () => (geaendert.current = true))
+    d.addEventListener('keydown', (e) => tastenRef.current(e))
+    // Bei Antworten steht die Schreibmarke oben im Text, bei Neuem im «An»-Feld — wie Outlook.
+    if (entwurf.art === 'new' && !an) anRef.current?.focus()
+    else {
+      rahmen.current?.contentWindow?.focus()
+      const s = d.getSelection()
+      if (s && d.body) s.collapse(d.body, 0)
+    }
+  }
+  const sendbare = postfaecher.filter((b) => b.canSendAs)
+
+  const nicht = (was: string) => () => onHinweis(`${was}: kommt in einer späteren Etappe.`)
 
   const reiterListe: Reiter[] = [
     {
@@ -117,7 +282,7 @@ export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinw
         {
           label: 'Einschliessen',
           befehle: [
-            { id: 'datei', label: 'Datei anfügen', icon: <Attach24Regular />, groesse: 'gross', aktion: nicht('Datei anfügen') },
+            { id: 'datei', label: 'Datei anfügen', icon: <Attach24Regular />, groesse: 'gross', aktion: anfuegen },
             { id: 'signatur', label: 'Signatur', icon: <Signature24Regular />, groesse: 'gross', aktion: nicht('Die Signatur') },
           ],
         },
@@ -125,7 +290,7 @@ export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinw
           label: 'Kategorien',
           befehle: [
             { id: 'nachverfolgung', label: 'Zur Nachverfolgung', icon: <Flag24Regular />, groesse: 'klein', aktion: nicht('Nachverfolgung') },
-            { id: 'wichtig', label: 'Wichtigkeit: hoch', icon: <Important24Regular />, groesse: 'klein', aktion: () => setWichtig((w) => !w), gedrueckt: wichtig },
+            { id: 'wichtig', label: 'Wichtigkeit: hoch', icon: <Important24Regular />, groesse: 'klein', aktion: nicht('Wichtigkeit') },
           ],
         },
       ],
@@ -138,7 +303,7 @@ export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinw
         {
           label: 'Einschliessen',
           befehle: [
-            { id: 'datei2', label: 'Datei anfügen', icon: <Attach24Regular />, groesse: 'gross', aktion: nicht('Datei anfügen') },
+            { id: 'datei2', label: 'Datei anfügen', icon: <Attach24Regular />, groesse: 'gross', aktion: anfuegen },
             { id: 'signatur2', label: 'Signatur', icon: <Signature24Regular />, groesse: 'gross', aktion: nicht('Die Signatur') },
           ],
         },
@@ -153,7 +318,7 @@ export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinw
               id: 'link', label: 'Link', icon: <Link20Regular />, groesse: 'gross',
               aktion: () => {
                 const url = window.prompt('Adresse des Links')
-                if (url) document.execCommand('createLink', false, url)
+                if (url) format('createLink', url)()
               },
             },
           ],
@@ -168,20 +333,8 @@ export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinw
   const titel = `${betreff || 'Unbenannt'} – Nachricht (HTML)`
 
   return (
-    <Fenster titel={titel} onSchliessen={onSchliessen}>
-      <div
-        className="verfassen"
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-            e.preventDefault()
-            senden()
-          }
-          if (e.altKey && (e.key === 's' || e.key === 'S')) {
-            e.preventDefault()
-            senden()
-          }
-        }}
-      >
+    <Fenster titel={titel} onSchliessen={schliessen}>
+      <div className="verfassen" onKeyDown={tasten}>
         <Menueband
           reiter={reiterListe.map((r) => (r.gruppen.length ? r : { ...r, gruppen: [{ label: 'Etappe 2', befehle: [] }] }))}
           aktiv={reiter}
@@ -191,13 +344,13 @@ export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinw
           keytips={null}
         />
         <div className="vf-kopf">
-          <button type="button" className="vf-senden" onClick={senden} title="Senden (Strg+Eingabe)">
+          <button type="button" className="vf-senden" onClick={senden} title="Senden (Strg+Eingabe)" disabled={!daten || !!beschaeftigt}>
             <Send24Regular />
             <span>Senden</span>
           </button>
           <div className="vf-felder">
             <div className="vf-feld">
-              <Menu checkedValues={{ von: [von] }} onCheckedValueChange={(_, d) => setVon(d.checkedItems[0])}>
+              <Menu checkedValues={{ von: [mailbox] }} onCheckedValueChange={(_, d) => wechsleVon(d.checkedItems[0])}>
                 <MenuTrigger disableButtonEnhancement>
                   <button type="button" className="vf-label vf-von">
                     Von <ChevronDown16Regular />
@@ -213,40 +366,71 @@ export function Verfassen({ postfaecher, entwurf, onSenden, onSchliessen, onHinw
                   </MenuList>
                 </MenuPopover>
               </Menu>
-              <span className="vf-wert">{von}</span>
+              <span className="vf-wert">{mailbox}</span>
             </div>
             <div className="vf-feld">
               <button type="button" className="vf-label">An</button>
-              <input ref={anRef} value={an} onChange={(e) => setAn(e.target.value)} aria-label="An" />
+              <input ref={anRef} value={an} onChange={(e) => ((geaendert.current = true), setAn(e.target.value))} aria-label="An" />
             </div>
             <div className="vf-feld">
               <button type="button" className="vf-label">Cc</button>
-              <input value={cc} onChange={(e) => setCc(e.target.value)} aria-label="Cc" />
+              <input value={cc} onChange={(e) => ((geaendert.current = true), setCc(e.target.value))} aria-label="Cc" />
             </div>
           </div>
         </div>
         <div className="vf-feld vf-betreff">
           <span className="vf-label vf-label-text">Betreff</span>
-          <input value={betreff} onChange={(e) => setBetreff(e.target.value)} aria-label="Betreff" />
+          <input value={betreff} onChange={(e) => ((geaendert.current = true), setBetreff(e.target.value))} aria-label="Betreff" />
         </div>
-        <div className="vf-text-bereich">
-          <div ref={text} className="vf-text" contentEditable suppressContentEditableWarning role="textbox" aria-multiline aria-label="Nachrichtentext">
-            <p>
-              <br />
-            </p>
+        {(daten?.attachments.length ?? 0) > 0 && (
+          <div className="vf-anlagen">
+            {daten!.attachments.map((a) => (
+              <span key={a.id} className="vf-anlage" title={a.name}>
+                <Document20Regular />
+                <span className="vf-anlage-name">{a.name}</span>
+                <span className="vf-anlage-groesse">{groesse(a.size)}</span>
+                <button type="button" aria-label={`${a.name} entfernen`} onClick={() => entfernen(a.id)}>
+                  <Dismiss12Regular />
+                </button>
+              </span>
+            ))}
           </div>
-          {entwurf.zitatHtml && (
-            // Fremdes HTML nie direkt ins Dokument: Wie im Lesebereich in einen
-            // Rahmen ohne Skriptrechte, damit eine präparierte Mail hier nichts ausführt.
+        )}
+        <div className="vf-text-bereich">
+          {daten ? (
             <iframe
-              className="vf-zitat"
-              title="Ursprüngliche Nachricht"
-              sandbox=""
-              srcDoc={`<!doctype html><meta charset="utf-8"><style>body{margin:0;font:11pt/1.45 Calibri,Carlito,sans-serif;color:#1f2323}p{margin:0 0 .9em}</style>${entwurf.zitatHtml}`}
+              ref={rahmen}
+              className="vf-editor"
+              title="Nachrichtentext"
+              sandbox="allow-same-origin"
+              srcDoc={editorDokument(daten.html)}
+              onLoad={beimLaden}
             />
+          ) : (
+            <Spinner className="vf-laedt" label="Entwurf wird geladen …" />
           )}
         </div>
+        {beschaeftigt && (
+          <div className="vf-beschaeftigt" role="status">
+            <Spinner size="tiny" /> {beschaeftigt}
+          </div>
+        )}
       </div>
+      <Dialog open={fragen} onOpenChange={(_, d) => setFragen(d.open)} modalType="alert">
+        <DialogSurface>
+          <DialogBody>
+            <DialogTitle>Babsy Mail</DialogTitle>
+            <DialogContent>Möchten Sie die Änderungen speichern?</DialogContent>
+            <DialogActions>
+              <Button appearance="primary" onClick={() => (setFragen(false), speichernUndSchliessen())}>
+                Ja
+              </Button>
+              <Button onClick={() => (setFragen(false), verwerfen())}>Nein</Button>
+              <Button onClick={() => setFragen(false)}>Abbrechen</Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
     </Fenster>
   )
 }

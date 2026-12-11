@@ -18,7 +18,15 @@ Guidelines. Daten kommen aus dem Management Cockpit
 - **Datentypen** in `src/data/types.ts` bleiben deckungsgleich mit
   `api/src/lib/services/mailbox.service.ts` im Cockpit.
 - **Fremdes HTML** (Mailtexte, Zitate) nur in einem `iframe` mit `sandbox`
-  ohne `allow-scripts` — nie mit `dangerouslySetInnerHTML`.
+  ohne `allow-scripts` — nie mit `dangerouslySetInnerHTML`. Der Schreibbereich
+  im Verfassen-Fenster hat zusätzlich `allow-same-origin` (zum Formatieren und
+  Auslesen), aber nie beides zusammen mit `allow-scripts`.
+- **Das Sitzungstoken bleibt in Rust.** Alle Anfragen ans Cockpit gehen über
+  den Befehl `cockpit` (`src-tauri/src/cockpit.rs`), der nur
+  `/api/mailbox-client/…` und `/api/mobile/sitzung` durchlässt. Kein `fetch`
+  aus dem Webview ans Cockpit.
+- **Abmelden löscht nur das lokale Token**, nicht die Sitzung im Cockpit —
+  die teilt sich das Programm mit der Cockpit-App auf dem Telefon.
 
 ## Befehle
 
@@ -26,7 +34,8 @@ Guidelines. Daten kommen aus dem Management Cockpit
 npm test          # node:test, reine Logik in src/lib
 npm run typecheck
 npm run dev       # Modell im Browser, Port 1420
-npx tauri build   # braucht Rust; unter Linux libwebkit2gtk-4.1-dev
+npx tauri build   # braucht Rust; unter Linux libwebkit2gtk-4.1-dev, libdbus-1-dev
+cd src-tauri && cargo test   # Rust-Logik (PKCE, Pfadprüfung, Dateinamen)
 ```
 
 Vor jedem Commit: Typprüfung und Tests.

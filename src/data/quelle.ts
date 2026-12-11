@@ -1,22 +1,57 @@
 import { BEISPIEL_POSTFAECHER, beispielNachrichten, beispielOrdner, ordnerKennung } from './beispieldaten.ts'
-import type { Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary, NeueNachricht } from './types.ts'
+import { betreffMitPraefix, langzeit } from '../lib/darstellung.ts'
+import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './types.ts'
+
+export interface Seite {
+  nachrichten: MessageSummary[]
+  /** Es gibt ältere Nachrichten, die noch nicht geladen sind. */
+  weitere: boolean
+}
+
+/** Wie im Cockpit: `POST /drafts {kind}`. */
+export type EntwurfArt = 'new' | 'reply' | 'replyAll' | 'forward'
+
+export interface EntwurfInhalt {
+  to: string[]
+  cc: string[]
+  subject: string
+  html: string
+}
+
+export interface EntwurfDaten extends EntwurfInhalt {
+  id: string
+  attachments: { id: string; name: string; size: number }[]
+}
 
 /**
- * Woher die Oberfläche ihre Daten nimmt. Heute die Beispieldaten im
- * Speicher; in Etappe 1 kommt `CockpitQuelle` dazu, die dieselben Aufrufe an
- * `/api/mailbox-client` richtet. Die Methoden sind darum schon asynchron,
- * obwohl die Beispiele sofort antworten.
+ * Woher die Oberfläche ihre Daten nimmt: aus dem Cockpit (`CockpitQuelle`,
+ * im Desktopprogramm) oder aus den Beispielen im Speicher (im Browser).
+ *
+ * Geschrieben wird immer über einen Entwurf im Postfach, wie im Cockpit:
+ * Antwort und Weiterleitung baut Graph selbst auf, damit der Strang beim
+ * Empfänger zusammenbleibt, und ein geschlossenes Fenster verliert nichts.
  */
 export interface MailQuelle {
   postfaecher(): Promise<Mailbox[]>
   ordner(mailbox: string): Promise<MailFolder[]>
-  nachrichten(mailbox: string, ordnerId: string, suche?: string): Promise<MessageSummary[]>
-  nachricht(mailbox: string, id: string): Promise<MessageDetail>
+  nachrichten(mailbox: string, ordnerId: string, o?: { suche?: string; skip?: number; top?: number }): Promise<Seite>
+  nachricht(mailbox: string, id: string, o?: { bilder?: boolean }): Promise<MessageDetail>
   alsGelesen(mailbox: string, id: string, gelesen: boolean): Promise<void>
+  /** In den Papierkorb. */
   loeschen(mailbox: string, id: string): Promise<void>
-  verschieben(mailbox: string, id: string, zielOrdnerId: string): Promise<void>
+  /** Gibt die neue Kennung zurück — Graph vergibt beim Verschieben eine. */
+  verschieben(mailbox: string, id: string, zielOrdnerId: string): Promise<string>
   kennzeichnen(mailbox: string, id: string, flag: Kennzeichnung): Promise<void>
-  senden(n: NeueNachricht): Promise<void>
+
+  entwurfAnlegen(mailbox: string, art: EntwurfArt, bezugId?: string): Promise<string>
+  entwurf(mailbox: string, id: string): Promise<EntwurfDaten>
+  entwurfSpeichern(mailbox: string, id: string, inhalt: EntwurfInhalt): Promise<void>
+  entwurfSenden(mailbox: string, id: string): Promise<void>
+  entwurfVerwerfen(mailbox: string, id: string): Promise<void>
+  /** Öffnet die Dateiauswahl und gibt die Namen der angefügten Dateien zurück. */
+  anlagenAnfuegen(mailbox: string, entwurfId: string): Promise<string[]>
+  anlageEntfernen(mailbox: string, entwurfId: string, anlageId: string): Promise<void>
+  anlageOeffnen(mailbox: string, nachrichtId: string, a: Anlage, speichern: boolean): Promise<void>
 }
 
 export class Beispielquelle implements MailQuelle {
@@ -49,8 +84,8 @@ export class Beispielquelle implements MailQuelle {
     })
   }
 
-  async nachrichten(mailbox: string, ordnerId: string, suche?: string) {
-    const q = suche?.trim().toLowerCase()
+  async nachrichten(mailbox: string, ordnerId: string, o: { suche?: string } = {}): Promise<Seite> {
+    const q = o.suche?.trim().toLowerCase()
     const liste = q
       ? Object.entries(this.nachOrdner)
           .filter(([id]) => id.startsWith(`${mailbox}::`))
@@ -59,7 +94,7 @@ export class Beispielquelle implements MailQuelle {
             [n.subject, n.preview, n.from?.name, n.from?.address].some((f) => f?.toLowerCase().includes(q)),
           )
       : (this.nachOrdner[ordnerId] ?? [])
-    return liste.map(({ html: _h, css: _c, ...rest }) => rest)
+    return { nachrichten: liste.map(({ html: _h, css: _c, ...rest }) => rest), weitere: false }
   }
 
   async nachricht(mailbox: string, id: string) {
@@ -72,9 +107,10 @@ export class Beispielquelle implements MailQuelle {
 
   async verschieben(mailbox: string, id: string, zielOrdnerId: string) {
     const { ordnerId, n } = this.finde(mailbox, id)
-    if (ordnerId === zielOrdnerId) return
+    if (ordnerId === zielOrdnerId) return id
     this.nachOrdner[ordnerId] = this.nachOrdner[ordnerId].filter((x) => x.id !== id)
     ;(this.nachOrdner[zielOrdnerId] ??= []).push(n)
+    return id
   }
 
   async loeschen(mailbox: string, id: string) {
@@ -92,28 +128,92 @@ export class Beispielquelle implements MailQuelle {
     this.finde(mailbox, id).n.flag = flag
   }
 
-  async senden(n: NeueNachricht) {
-    const gesendet = ordnerKennung(n.mailbox, 'sentitems')
-    const box = BEISPIEL_POSTFAECHER.find((b) => b.address === n.mailbox)
-    const text = n.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  // ── Entwürfe ─────────────────────────────────────────────────
+  // Im Modell baut die Quelle das Zitat selbst; im Cockpit tut es Graph.
+
+  private entwuerfe = new Map<string, EntwurfDaten & { mailbox: string }>()
+
+  async entwurfAnlegen(mailbox: string, art: EntwurfArt, bezugId?: string) {
+    const id = `e${Date.now()}${Math.random().toString(36).slice(2, 6)}`
+    const leer = { id, mailbox, to: [], cc: [], subject: '', html: '', attachments: [] }
+    if (art === 'new' || !bezugId) {
+      this.entwuerfe.set(id, leer)
+      return id
+    }
+    const n = this.finde(mailbox, bezugId).n
+    const ich = mailbox.toLowerCase()
+    const andere = (l: string[]) => l.filter((a) => a.toLowerCase() !== ich)
+    this.entwuerfe.set(id, {
+      ...leer,
+      to: art === 'forward' ? [] : [n.from?.address ?? '', ...(art === 'replyAll' ? andere(n.toRecipients) : [])].filter(Boolean),
+      cc: art === 'replyAll' ? andere(n.ccRecipients) : [],
+      subject: betreffMitPraefix(n.subject, art === 'forward' ? 'weiterleitung' : 'antwort'),
+      html: `<p><br></p><hr style="border:none;border-top:1px solid #e1e1e1">
+<p style="margin:0"><b>Von:</b> ${n.from?.name ?? ''} &lt;${n.from?.address ?? ''}&gt;<br>
+<b>Gesendet:</b> ${langzeit(new Date(n.receivedAt))}<br>
+<b>An:</b> ${n.toRecipients.join('; ')}<br>
+${n.ccRecipients.length ? `<b>Cc:</b> ${n.ccRecipients.join('; ')}<br>` : ''}<b>Betreff:</b> ${n.subject}</p><br>${n.html}`,
+      attachments: art === 'forward' ? n.attachments.map(({ id, name, size }) => ({ id, name, size })) : [],
+    })
+    return id
+  }
+
+  private holeEntwurf(id: string) {
+    const e = this.entwuerfe.get(id)
+    if (!e) throw new Error('Entwurf nicht gefunden')
+    return e
+  }
+
+  async entwurf(_mailbox: string, id: string): Promise<EntwurfDaten> {
+    const { mailbox: _m, ...e } = this.holeEntwurf(id)
+    return structuredClone(e)
+  }
+
+  async entwurfSpeichern(_mailbox: string, id: string, inhalt: EntwurfInhalt) {
+    Object.assign(this.holeEntwurf(id), inhalt)
+  }
+
+  async entwurfVerwerfen(_mailbox: string, id: string) {
+    this.entwuerfe.delete(id)
+  }
+
+  async entwurfSenden(mailbox: string, id: string) {
+    const e = this.holeEntwurf(id)
+    this.entwuerfe.delete(id)
+    const gesendet = ordnerKennung(mailbox, 'sentitems')
+    const box = BEISPIEL_POSTFAECHER.find((b) => b.address === mailbox)
+    const text = e.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
     ;(this.nachOrdner[gesendet] ??= []).push({
       id: `s${Date.now()}`,
-      subject: n.subject || '(kein Betreff)',
-      from: { name: box?.name ?? n.mailbox, address: n.mailbox },
-      toRecipients: n.to,
-      ccRecipients: n.cc,
+      subject: e.subject || '(kein Betreff)',
+      from: { name: box?.name ?? mailbox, address: mailbox },
+      toRecipients: e.to,
+      ccRecipients: e.cc,
       receivedAt: new Date().toISOString(),
       isRead: true,
-      hasAttachments: false,
+      hasAttachments: e.attachments.length > 0,
       preview: text.slice(0, 140),
       importance: 'normal',
       flag: 'notFlagged',
       categories: [],
-      html: n.html,
+      html: e.html,
       css: '',
       blockedImages: 0,
-      attachments: [],
+      attachments: e.attachments.map((a) => ({ ...a, contentType: 'application/octet-stream' })),
       webLink: null,
     })
+  }
+
+  async anlagenAnfuegen(): Promise<string[]> {
+    throw new Error('Datei anfügen geht nur im Desktopprogramm.')
+  }
+
+  async anlageEntfernen(_mailbox: string, entwurfId: string, anlageId: string) {
+    const e = this.holeEntwurf(entwurfId)
+    e.attachments = e.attachments.filter((a) => a.id !== anlageId)
+  }
+
+  async anlageOeffnen(_mailbox: string, _nachrichtId: string, a: Anlage): Promise<void> {
+    throw new Error(`«${a.name}» ist eine Beispielanlage ohne Inhalt.`)
   }
 }
