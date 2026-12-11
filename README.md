@@ -45,14 +45,14 @@ Babsy Mail arbeitet nur mit dem produktiven Cockpit (`cockpit.babsy.ch`). Das Te
 
 Wie die Cockpit-App: Microsoft Entra mit PKCE, das Token geht einmal an `POST /api/mobile/auth`, danach arbeitet das Programm mit einer Cockpit-Sitzung (30 Tage). Die liegt im Schlüsselbund des Systems; das Entra-Token wird nicht gespeichert.
 
-| System | Anmeldeseite | Rückleitung |
+| Weg | Wo | Rückleitung |
 |---|---|---|
-| Windows | eigenes Fenster (WebView2, Passkeys über Windows Hello) | `https://login.microsoftonline.com/common/oauth2/nativeclient` |
-| macOS, Linux | Standardbrowser | `http://localhost:<zufälliger Port>` |
+| **Anmelden** (Standard) | eigenes Fenster; unter Windows mit Passkey und Sicherheitsschlüssel (WebView2, Windows Hello), unter macOS und Linux mit Passwort und Authenticator-App | `https://login.microsoftonline.com/common/oauth2/nativeclient` |
+| **Im Browser anmelden** | Standardbrowser, für Passkeys unter macOS und Linux | `http://localhost:<zufälliger Port>` |
 
-«Im Browser anmelden» gibt es auch unter Windows. Beide Rückleitungen müssen in der App-Registrierung des Cockpits unter *Authentifizierung → Mobile- und Desktopanwendungen* eingetragen sein: `nativeclient` angehakt, `http://localhost` als eigene Adresse **ohne Port**.
+Beide Rückleitungen stehen in der App-Registrierung des Cockpits unter *Authentifizierung → Mobile- und Desktopanwendungen*: `nativeclient` angehakt, `http://localhost` ohne Port. Nicht unter *Web*: Dort verlangt Entra beim Einlösen des Codes das Client-Geheimnis, das ein Desktopprogramm nicht haben darf.
 
-Entra ignoriert bei `localhost` den Port, eine Adresse ohne Port genügt also für alle. Unter *Web* eingetragen verlangte Entra beim Einlösen des Codes das Client-Geheimnis, das ein Desktopprogramm nicht haben darf. Nach einer Änderung der Registrierung kann es einige Minuten dauern, bis sie wirkt; bis dahin meldet Entra `AADSTS50011 … redirect URI … does not match`.
+**Offen:** Der Browser-Weg scheitert zurzeit mit `AADSTS50011 … redirect URI 'http://localhost:<port>' … does not match`, obwohl `http://localhost` so eingetragen ist und Entra bei `localhost` laut Microsoft den Port nicht vergleicht. Darum ist seit 0.3.0 das Fenster überall der Standard.
 
 Wer sich zum ersten Mal anmeldet, muss vorher einmal im Cockpit im Browser angemeldet gewesen sein — erst dann hat das Cockpit das Token, mit dem es die Postfächer liest.
 
