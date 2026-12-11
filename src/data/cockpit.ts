@@ -2,6 +2,7 @@ import { erfuelltFilter } from '../lib/mailansicht.ts'
 import { aufruf } from '../lib/tauri.ts'
 import type { EntwurfArt, EntwurfDaten, EntwurfInhalt, Listenabfrage, MailQuelle, Seite } from './quelle.ts'
 import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './types.ts'
+import type { Abwesenheit, PostfachKategorie, Regel, RegelEingabe } from '../lib/postfachEinstellungen.ts'
 
 /** Sitzung abgelaufen oder im Cockpit gelöscht — die Oberfläche zeigt die Anmeldung. */
 export class Abgemeldet extends Error {
@@ -144,6 +145,48 @@ export class CockpitQuelle implements MailQuelle {
       anlageId: a.id,
       name: a.name,
     })
+  }
+
+  // ── Postfacheinstellungen (Cockpit-PR #533) ──────────────────
+
+  abwesenheit(mailbox: string) {
+    return this.anfrage<Abwesenheit>('GET', '/automatic-replies', { mailbox })
+  }
+
+  abwesenheitSetzen(mailbox: string, a: Abwesenheit) {
+    return this.anfrage<Abwesenheit>('PUT', '/automatic-replies', { mailbox }, { mailbox, ...a })
+  }
+
+  regeln(mailbox: string) {
+    return this.anfrage<Regel[]>('GET', '/rules', { mailbox })
+  }
+
+  regelAnlegen(mailbox: string, r: RegelEingabe) {
+    return this.anfrage<Regel>('POST', '/rules', {}, { mailbox, ...r })
+  }
+
+  regelAendern(mailbox: string, id: string, r: RegelEingabe | { aktiv: boolean }) {
+    return this.anfrage<Regel>('PATCH', `/rules/${encodeURIComponent(id)}`, { mailbox }, { mailbox, ...r })
+  }
+
+  async regelLoeschen(mailbox: string, id: string) {
+    await this.anfrage('DELETE', `/rules/${encodeURIComponent(id)}`, { mailbox })
+  }
+
+  kategorienliste(mailbox: string) {
+    return this.anfrage<PostfachKategorie[]>('GET', '/categories', { mailbox })
+  }
+
+  kategorieAnlegen(mailbox: string, name: string, preset: string) {
+    return this.anfrage<PostfachKategorie>('POST', '/categories', {}, { mailbox, name, preset })
+  }
+
+  kategorieFaerben(mailbox: string, id: string, preset: string) {
+    return this.anfrage<PostfachKategorie>('PATCH', `/categories/${encodeURIComponent(id)}`, { mailbox }, { mailbox, preset })
+  }
+
+  async kategorieEntfernen(mailbox: string, id: string) {
+    await this.anfrage('DELETE', `/categories/${encodeURIComponent(id)}`, { mailbox })
   }
 
   private async rust<T>(befehl: string, args: Record<string, unknown>): Promise<T> {
