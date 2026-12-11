@@ -66,7 +66,13 @@ cd src-tauri && cargo test
 npx tauri build      # Installer für das eigene System
 ```
 
-Die Installer für alle drei Systeme baut GitHub Actions bei jedem Push (`.github/workflows/build.yml`); sie hängen als Artefakte am Lauf.
+## Herunterladen und Releases
+
+Die Installer für Windows, macOS und Linux stehen unter [Releases](https://github.com/BabsyIT/babsy-mail-client/releases). Jeder Stand auf `main` wird ein Release `vX.Y.Z` (`.github/workflows/release.yml`).
+
+Die Versionsnummer steht in `src-tauri/tauri.conf.json`, `package.json` und `src-tauri/Cargo.toml` — alle drei gleich, das prüft `node scripts/version.mjs`. **Vor dem Überführen nach `main` die Version erhöhen**; eine schon veröffentlichte Nummer wird nicht überschrieben, der Lauf bricht dann ab.
+
+PRs und Pushes auf `dev` bauen die Installer ebenfalls (`.github/workflows/build.yml`); dort hängen sie nur als Artefakte am Lauf.
 
 ## Aufbau
 

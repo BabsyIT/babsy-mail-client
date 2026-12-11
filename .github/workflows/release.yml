@@ -1,0 +1,133 @@
+name: Release
+
+# Jeder Stand auf `main` wird ein GitHub-Release mit den Installern für
+# Windows, macOS und Linux. Die Nummer kommt aus src-tauri/tauri.conf.json
+# (scripts/version.mjs prüft, dass package.json und Cargo.toml dasselbe
+# sagen). Ein schon veröffentlichtes Release wird nie überschrieben: Ist die
+# Version vergeben, bricht der Lauf ab — dann vor dem Überführen nach `main`
+# die Version erhöhen.
+#
+# Ablauf: erst ein Entwurf, dann bauen alle drei Systeme hinein, zuletzt wird
+# er veröffentlicht. So sieht niemand ein Release, dem noch Installer fehlen.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  entwurf:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release_id: ${{ steps.r.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+
+      - name: Version lesen und prüfen
+        id: v
+        run: |
+          version=$(node scripts/version.mjs)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::Version v$version ist schon veröffentlicht. Vor dem Überführen nach main die Version erhöhen (src-tauri/tauri.conf.json, package.json, src-tauri/Cargo.toml)."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Entwurf anlegen
+        id: r
+        run: |
+          # Ein liegengebliebener Entwurf aus einem abgebrochenen Lauf wird
+          # ersetzt, nicht ergänzt.
+          gh release delete "v$VERSION" --yes 2>/dev/null || true
+          # Die Änderungsliste beginnt beim letzten Release; beim ersten
+          # gibt es keins, dann nimmt GitHub die ganze Geschichte.
+          vorher=$(gh release list --exclude-drafts --limit 1 --json tagName -q '.[0].tagName // ""')
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" \
+            --title "Babsy Mail $VERSION" --generate-notes \
+            ${vorher:+--notes-start-tag "$vorher"} \
+            --notes "$(cat <<'TEXT'
+          ## Installieren
+
+          | System | Datei |
+          |---|---|
+          | Windows | `Babsy.Mail_…_x64-setup.exe` (oder `.msi`) |
+          | macOS (Apple-Chip und Intel) | `Babsy.Mail_…_universal.dmg` |
+          | Linux | `.deb` (Debian, Ubuntu), `.rpm` (Fedora) oder `.AppImage` |
+
+          Die Installer sind noch nicht signiert. Windows zeigt beim ersten Start «Der Computer wurde durch Windows geschützt» → *Weitere Informationen* → *Trotzdem ausführen*. macOS: Programm mit Rechtsklick → *Öffnen*.
+          TEXT
+          )"
+          echo "release_id=$(gh release view "v$VERSION" --json databaseId -q .databaseId)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+
+  bauen:
+    needs: entwurf
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-22.04
+            args: ''
+          - name: windows
+            os: windows-latest
+            args: ''
+          - name: macos
+            os: macos-latest
+            args: '--target universal-apple-darwin'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Systempakete für Tauri (Linux)
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          releaseId: ${{ needs.entwurf.outputs.release_id }}
+          args: ${{ matrix.args }}
+
+  veroeffentlichen:
+    needs: [entwurf, bauen]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Release veröffentlichen
+        run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.entwurf.outputs.version }}

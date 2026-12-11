@@ -1,13 +1,14 @@
 name: Prüfen und bauen
 
-# Prüft jeden Push und PR; baut die Installer für Windows, macOS und Linux.
-# Die Installer liegen danach als Artefakte am Lauf. Signiert wird erst in
-# Etappe 5 — bis dahin warnen Windows (SmartScreen) und macOS (Gatekeeper)
-# beim ersten Öffnen.
+# Prüft jeden PR und jeden Push auf `dev`; baut die Installer für Windows,
+# macOS und Linux. Die Installer liegen danach als Artefakte am Lauf.
+# Für `main` baut release.yml und legt sie in ein GitHub-Release. Signiert
+# wird erst in Etappe 5 — bis dahin warnen Windows (SmartScreen) und macOS
+# (Gatekeeper) beim ersten Öffnen.
 
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
   workflow_dispatch:
 
@@ -25,6 +26,8 @@ jobs:
           node-version: lts/*
           cache: npm
       - run: npm ci
+      - name: Versionsnummern gleich
+        run: node scripts/version.mjs
       - run: npm run typecheck
       - run: npm test
       - run: npx vite build
