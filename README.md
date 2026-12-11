@@ -41,6 +41,8 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 
 ## Anmeldung
 
+Babsy Mail arbeitet nur mit dem produktiven Cockpit (`cockpit.babsy.ch`). Das Testsystem wechselt mit jedem Push auf `dev` und taugt nicht für den Mailalltag; neue Routen müssen darum erst in `main` sein, bevor das Programm sie nutzt.
+
 Wie die Cockpit-App: Microsoft Entra mit PKCE, das Token geht einmal an `POST /api/mobile/auth`, danach arbeitet das Programm mit einer Cockpit-Sitzung (30 Tage). Die liegt im Schlüsselbund des Systems; das Entra-Token wird nicht gespeichert.
 
 | System | Anmeldeseite | Rückleitung |

@@ -9,10 +9,10 @@ export async function aufruf<T>(befehl: string, args?: Record<string, unknown>):
   return invoke<T>(befehl, args)
 }
 
-export type Server = 'test' | 'prod'
+/** Nur das produktive Cockpit — siehe `src-tauri/src/sitzung.rs`. */
+export type Server = 'prod'
 
 export const SERVER: Record<Server, { name: string; host: string }> = {
-  test: { name: 'Testsystem', host: 'cockpit.test.babsy.ch' },
   prod: { name: 'Produktiv', host: 'cockpit.babsy.ch' },
 }
 
