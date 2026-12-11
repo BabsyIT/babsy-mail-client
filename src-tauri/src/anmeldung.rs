@@ -5,18 +5,23 @@
 //! Sitzungstoken für das Cockpit. Das Entra-Token selbst wird danach nicht
 //! mehr gebraucht und nirgends gespeichert.
 //!
-//! Wo die Anmeldeseite erscheint, hängt am System — entscheidend ist, dass
-//! Passkeys und Sicherheitsschlüssel funktionieren:
+//! Zwei Wege, auf allen Systemen:
 //!
-//! - **Windows**: in einem eigenen Fenster des Programms. WebView2 spricht
-//!   WebAuthn über Windows Hello, also mit Passkey, Sicherheitsschlüssel und
-//!   Fingerabdruck. Die Rückleitung auf `…/nativeclient` fangen wir ab, bevor
-//!   sie geladen wird.
-//! - **macOS und Linux**: im Standardbrowser. WebKitGTK kennt WebAuthn nicht,
-//!   und WKWebView erlaubt es nur Browsern mit besonderer Berechtigung. Die
-//!   Rückleitung geht an einen kurzlebigen Empfänger auf `localhost`.
-//! - Überall gibt es zusätzlich «Im Browser anmelden», falls das Fenster
-//!   klemmt oder jemand den Passwortmanager des Browsers braucht.
+//! - **Eigenes Fenster** (Standard): Die Rückleitung auf `…/nativeclient`
+//!   fangen wir ab, bevor sie geladen wird. Unter Windows spricht WebView2
+//!   WebAuthn über Windows Hello, also mit Passkey und Sicherheitsschlüssel.
+//!   Unter macOS und Linux nicht (WebKitGTK kennt WebAuthn nicht, WKWebView
+//!   erlaubt es nur Browsern mit besonderer Berechtigung); dort geht im
+//!   Fenster Passwort mit Authenticator-App.
+//! - **Im Browser**: für Passkeys unter macOS und Linux. Die Rückleitung geht
+//!   an einen kurzlebigen Empfänger auf `localhost`.
+//!
+//! Bis Dezember 2026 war unter macOS und Linux nur der Browser vorgesehen.
+//! Bei der ersten echten Anmeldung lehnte Entra die Rückleitung
+//! `http://localhost:<port>` aber mit AADSTS50011 ab, obwohl `http://localhost`
+//! unter «Mobile- und Desktopanwendungen» registriert war. Die feste
+//! `nativeclient`-Adresse hat dieses Problem nicht; darum ist das Fenster
+//! jetzt überall der Standard.
 
 use crate::sitzung::{self, Server, Sitzung, SitzungInfo};
 use crate::Zustand;
@@ -38,7 +43,6 @@ const CLIENT_ID: &str = "ac8b87ab-6e42-48b8-b1d0-3109a6443151";
 /// `User.Read` genügt: Das Cockpit prüft das Token mit `GET /me`. Die
 /// Postfächer liest es mit seinem eigenen, serverseitig gespeicherten Token.
 const BEREICHE: &str = "openid email profile offline_access User.Read";
-#[cfg(windows)]
 const NATIVECLIENT: &str = "https://login.microsoftonline.com/common/oauth2/nativeclient";
 /// Wer nach zehn Minuten nicht angemeldet ist, hat den Dialog vergessen.
 const FRIST: Duration = Duration::from_secs(600);
@@ -49,7 +53,7 @@ pub type Wartend = Arc<Mutex<Option<oneshot::Sender<Rueckmeldung>>>>;
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Weg {
-    /// Eigenes Fenster, wo das System Passkeys darin erlaubt; sonst Browser.
+    /// Eigenes Fenster mit Rückleitung auf `nativeclient`.
     Fenster,
     Browser,
 }
@@ -163,16 +167,12 @@ async fn starte(
     challenge: &str,
     state: &str,
 ) -> Result<String, String> {
-    #[cfg(windows)]
     if weg == Weg::Fenster {
         return im_fenster(app, wartend, challenge, state);
     }
-    #[cfg(not(windows))]
-    let _ = weg;
     im_browser(app, wartend, challenge, state).await
 }
 
-#[cfg(windows)]
 fn im_fenster(app: &AppHandle, wartend: &Wartend, challenge: &str, state: &str) -> Result<String, String> {
     use tauri::{WebviewUrl, WebviewWindowBuilder, WindowEvent};
     schliesse_fenster(app);
