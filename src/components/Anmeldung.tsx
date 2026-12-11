@@ -1,6 +1,6 @@
 import { Button, Spinner } from '@fluentui/react-components'
 import { useState } from 'react'
-import { anmeldungImFenster, sitzung, type SitzungInfo } from '../lib/tauri.ts'
+import { passkeyImFenster, sitzung, type SitzungInfo } from '../lib/tauri.ts'
 import { fensterAktionen } from '../lib/fenster.ts'
 
 interface Props {
@@ -31,7 +31,7 @@ export function Anmeldung({ onAngemeldet, hinweis, fensterknoepfe }: Props) {
     }
   }
 
-  const imBrowser = wartet === 'browser' || (wartet === 'fenster' && !anmeldungImFenster)
+  const imBrowser = wartet === 'browser'
 
   return (
     <div className="anmeldung">
@@ -45,7 +45,11 @@ export function Anmeldung({ onAngemeldet, hinweis, fensterknoepfe }: Props) {
       <main className="an-karte">
         <img src="/icon.svg" alt="" width={64} height={64} />
         <h1>Babsy Mail</h1>
-        <p className="an-text">Melden Sie sich mit Ihrem Babsy-Konto an. Passkey, Sicherheitsschlüssel und Authenticator-App funktionieren wie gewohnt.</p>
+        <p className="an-text">
+          {passkeyImFenster
+            ? 'Melden Sie sich mit Ihrem Babsy-Konto an. Passkey, Sicherheitsschlüssel und Authenticator-App funktionieren wie gewohnt.'
+            : 'Melden Sie sich mit Ihrem Babsy-Konto an, mit Passwort und Authenticator-App.'}
+        </p>
         {hinweis && !fehler && <p className="an-hinweis">{hinweis}</p>}
 
         {wartet ? (
@@ -61,13 +65,9 @@ export function Anmeldung({ onAngemeldet, hinweis, fensterknoepfe }: Props) {
             <Button appearance="primary" size="large" className="an-knopf" onClick={() => anmelden('fenster')} autoFocus>
               Anmelden
             </Button>
-            {anmeldungImFenster ? (
-              <button type="button" className="an-link" onClick={() => anmelden('browser')}>
-                Im Browser anmelden
-              </button>
-            ) : (
-              <p className="an-klein">Die Anmeldeseite öffnet sich in Ihrem Browser.</p>
-            )}
+            <button type="button" className="an-link" onClick={() => anmelden('browser')}>
+              {passkeyImFenster ? 'Im Browser anmelden' : 'Mit Passkey oder Sicherheitsschlüssel im Browser anmelden'}
+            </button>
           </>
         )}
         {fehler && (
