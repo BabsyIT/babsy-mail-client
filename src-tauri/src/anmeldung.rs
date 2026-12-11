@@ -1,9 +1,11 @@
 //! Anmeldung bei Microsoft Entra und Tausch gegen eine Cockpit-Sitzung.
 //!
-//! Derselbe Weg wie die Cockpit-App: Autorisierungscode mit PKCE, das
-//! Graph-Zugriffstoken geht an `POST /api/mobile/auth`, zurück kommt ein
-//! Sitzungstoken für das Cockpit. Das Entra-Token selbst wird danach nicht
-//! mehr gebraucht und nirgends gespeichert.
+//! Autorisierungscode mit PKCE unter der produktiven Registrierung
+//! «cockpit.babsy.ch». Den Code lösen wir nicht selbst ein: Er geht samt
+//! Prüfwert an `POST /api/mobile/code`, das Cockpit löst ihn mit seinem
+//! Geheimnis ein, legt bei der ersten Anmeldung Benutzer und Person an und
+//! behält das Refresh-Token für die Postfächer. Zurück kommt nur das
+//! Sitzungstoken. So muss sich niemand zuerst im Browser im Cockpit anmelden.
 //!
 //! Zwei Wege, auf allen Systemen:
 //!
@@ -17,11 +19,8 @@
 //!   an einen kurzlebigen Empfänger auf `localhost`.
 //!
 //! Bis Dezember 2026 war unter macOS und Linux nur der Browser vorgesehen.
-//! Bei der ersten echten Anmeldung lehnte Entra die Rückleitung
-//! `http://localhost:<port>` aber mit AADSTS50011 ab, obwohl `http://localhost`
-//! unter «Mobile- und Desktopanwendungen» registriert war. Die feste
-//! `nativeclient`-Adresse hat dieses Problem nicht; darum ist das Fenster
-//! jetzt überall der Standard.
+//! Das Fenster ist seither überall der Standard, weil es ohne lokalen
+//! Empfänger auskommt.
 
 use crate::sitzung::{self, Server, Sitzung, SitzungInfo};
 use crate::Zustand;
@@ -37,12 +36,17 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
-/// Mandant und App-Registrierung des Cockpits — dieselben wie in der App.
+/// Mandant und produktive App-Registrierung «cockpit.babsy.ch». Bis v0.3.0
+/// stand hier die Kennung des Test-Cockpits (aus `cockpit-app/lib/konfig.dart`)
+/// — darum lehnte Entra jede Rückleitung mit AADSTS50011 ab.
 const MANDANT: &str = "81b6f446-f5a3-4811-98ea-1ab01e6adcfa";
-const CLIENT_ID: &str = "ac8b87ab-6e42-48b8-b1d0-3109a6443151";
-/// `User.Read` genügt: Das Cockpit prüft das Token mit `GET /me`. Die
-/// Postfächer liest es mit seinem eigenen, serverseitig gespeicherten Token.
-const BEREICHE: &str = "openid email profile offline_access User.Read";
+const CLIENT_ID: &str = "8701ce18-87e2-4ace-914d-971f3c9d5539";
+/// Derselbe Satz wie die Web-Anmeldung des Cockpits (`ANMELDE_BEREICHE` in
+/// `api/src/lib/services/erstanmeldung.ts`): Das Cockpit löst den Code mit
+/// genau diesen Rechten ein und braucht sie später für Postfächer und Kalender.
+const BEREICHE: &str = "openid email profile User.Read Calendars.ReadWrite Group.ReadWrite.All \
+Mail.ReadWrite.Shared Mail.Send.Shared ChatMessage.Send \
+Files.Read.All Sites.Read.All Mail.Read Chat.Read ChannelMessage.Read.All offline_access";
 const NATIVECLIENT: &str = "https://login.microsoftonline.com/common/oauth2/nativeclient";
 /// Wer nach zehn Minuten nicht angemeldet ist, hat den Dialog vergessen.
 const FRIST: Duration = Duration::from_secs(600);
@@ -138,8 +142,7 @@ pub async fn anmelden(
     }
     let code = antwort.get("code").ok_or("Die Anmeldung lieferte keinen Code.")?;
 
-    let entra = entra_token(&zustand.http, code, &rueckleitung, &verifier).await?;
-    let s = cockpit_sitzung(&zustand.http, server, &entra).await?;
+    let s = cockpit_sitzung(&zustand.http, server, code, &rueckleitung, &verifier).await?;
     sitzung::speichern(&zustand.ordner, &s)?;
     let info = SitzungInfo::from(&s);
     *zustand.sitzung.lock().unwrap() = Some(s);
@@ -291,55 +294,30 @@ fn seite(titel: &str, text: &str) -> String {
 }
 
 #[derive(Deserialize)]
-struct EntraAntwort {
-    access_token: Option<String>,
-    error_description: Option<String>,
-}
-
-async fn entra_token(http: &reqwest::Client, code: &str, rueckleitung: &str, verifier: &str) -> Result<String, String> {
-    let antwort: EntraAntwort = http
-        .post(format!("https://login.microsoftonline.com/{MANDANT}/oauth2/v2.0/token"))
-        .form(&[
-            ("client_id", CLIENT_ID),
-            ("grant_type", "authorization_code"),
-            ("code", code),
-            ("redirect_uri", rueckleitung),
-            ("code_verifier", verifier),
-            ("scope", BEREICHE),
-        ])
-        .send()
-        .await
-        .map_err(|e| format!("Microsoft ist nicht erreichbar: {e}"))?
-        .json()
-        .await
-        .map_err(|e| e.to_string())?;
-    antwort.access_token.ok_or_else(|| {
-        let t = antwort.error_description.unwrap_or_else(|| "Kein Zugriffstoken erhalten.".into());
-        t.lines().next().unwrap_or_default().to_string()
-    })
-}
-
-#[derive(Deserialize)]
 struct CockpitAntwort {
     session_token: Option<String>,
     email: Option<String>,
     error: Option<String>,
 }
 
-async fn cockpit_sitzung(http: &reqwest::Client, server: Server, entra: &str) -> Result<Sitzung, String> {
+async fn cockpit_sitzung(
+    http: &reqwest::Client,
+    server: Server,
+    code: &str,
+    rueckleitung: &str,
+    verifier: &str,
+) -> Result<Sitzung, String> {
     let r = http
-        .post(format!("{}/api/mobile/auth", server.basis()))
-        .json(&serde_json::json!({ "azure_access_token": entra }))
+        .post(format!("{}/api/mobile/code", server.basis()))
+        .json(&serde_json::json!({ "code": code, "redirect_uri": rueckleitung, "code_verifier": verifier }))
         .send()
         .await
         .map_err(|e| format!("Das Cockpit ist nicht erreichbar: {e}"))?;
     let status = r.status();
-    let a: CockpitAntwort = r.json().await.unwrap_or(CockpitAntwort { session_token: None, email: None, error: None });
-    if status == reqwest::StatusCode::FORBIDDEN {
-        // Das Cockpit braucht das Token, das es bei der ersten Anmeldung im
-        // Browser bekommt — erst damit kann es Postfächer lesen.
-        return Err("Bitte melden Sie sich zuerst einmal im Cockpit im Browser an, dann hier noch einmal.".into());
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Err("Das Cockpit kennt die Anmeldung für Babsy Mail noch nicht. Bitte später noch einmal.".into());
     }
+    let a: CockpitAntwort = r.json().await.unwrap_or(CockpitAntwort { session_token: None, email: None, error: None });
     match (a.session_token, a.email) {
         (Some(token), Some(email)) => Ok(Sitzung { server, token, email }),
         _ => Err(a.error.unwrap_or_else(|| format!("Das Cockpit lehnte die Anmeldung ab ({status})."))),
@@ -367,5 +345,8 @@ mod tests {
         assert_eq!(w["code_challenge_method"], "S256");
         assert_eq!(w["state"], "zustand");
         assert!(w["scope"].contains("offline_access"));
+        assert!(w["scope"].contains("Mail.ReadWrite.Shared"));
+        assert!(!w["scope"].contains("  "), "Zeilenumbruch im Rechtesatz");
+        assert_eq!(w["client_id"], "8701ce18-87e2-4ace-914d-971f3c9d5539");
     }
 }
