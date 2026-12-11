@@ -36,7 +36,7 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 | **1** ✅ | Anmeldung (Passkey, Sicherheitsschlüssel), Daten aus `/api/mailbox-client`, Verfassen über Entwürfe mit automatischem Sichern, Anlagen öffnen, speichern und anfügen, eigene Fenster für Lesen und Verfassen, Menüband-Überlauf |
 | 2 ✅ | Mail vollständig: Unterhaltungen, Kategorien (Liste im Postfach), Filter, Regeln, Abwesenheitsnotiz — braucht Cockpit-PRs #532 und #533 |
 | 3 ✅ | Kalender: Tag, Arbeitswoche, Woche, Monat, Datumsnavigator, eigene und geteilte Kalender übereinander, Termine anlegen, ändern, verschieben (Ziehen) und löschen, Besprechungen mit Teams, Zusagen/Ablehnen auch aus der Einladungsmail, Serien, Erinnerungen, Terminplanung mit Frei/Gebucht — braucht Cockpit-PR #538 |
-| 4 | Personen und Aufgaben |
+| 4 ✅ | Personen: eigene Kontakte und die der geteilten Postfächer, Babsy-Verzeichnis aus dem Cockpit, Visitenkarte, Kontakte bearbeiten, Adressvorschläge, Adressbuch und «Namen überprüfen» beim Verfassen. Aufgaben: Microsoft To Do mit Listen, Fälligkeit, Erinnerung, Wichtigkeit, gekennzeichnete E-Mails und die offenen Bewilligungen aus dem Cockpit — braucht Cockpit-PR #539 |
 | 5 | Offline, Benachrichtigungen, signierte Installer |
 
 ## Kalender
@@ -44,6 +44,14 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 Der eigene Kalender läuft im Cockpit mit dem Token der Person, die Kalender der geteilten Postfächer mit dem Anwendungsrecht `Calendars.ReadWrite` des Cockpits, nach der Prüfung des Vollzugriffs. Zeiten gehen als Schweizer Wandzeit (`W. Europe Standard Time`) hin und her, damit Serien die Sommerzeit überstehen.
 
 Erinnerungen kommen aus dem Standardkalender des eigenen Postfachs, solange Babsy Mail läuft — auch wenn gerade die E-Mail offen ist. «Schliessen» und «Erneut erinnern» merkt sich das Programm lokal.
+
+## Personen und Aufgaben
+
+**Kontakte** kommen aus Microsoft 365: die eigenen mit dem Token der Person (`Contacts.ReadWrite`), die der geteilten Postfächer mit dem Anwendungsrecht `Contacts.ReadWrite` des Cockpits, nach der Prüfung des Vollzugriffs. Das **Babsy-Verzeichnis** ist das Kontaktverzeichnis des Cockpits und erscheint nur bei Personen, die es dort lesen dürfen; ändern lässt es sich nur im Cockpit, aber jede Person lässt sich in die eigenen Kontakte übernehmen.
+
+**Aufgaben** sind Microsoft To Do (`Tasks.ReadWrite`), immer die eigenen. Gekennzeichnete E-Mails legt Exchange selbst in der Liste «Gekennzeichnete E-Mail» ab. Darunter steht, was im Cockpit auf eine Bewilligung wartet; der Link öffnet die Seite im Browser.
+
+Wer sich vor der Erweiterung angemeldet hat, muss sich einmal ab- und wieder anmelden, damit das Token die neuen Rechte trägt.
 
 ## Anmeldung
 

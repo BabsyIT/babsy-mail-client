@@ -4,6 +4,8 @@ import { EigenesFenster } from './components/EigenesFenster.tsx'
 import { Lesebereich } from './components/Lesebereich.tsx'
 import { Verfassen } from './components/Verfassen.tsx'
 import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
+import { adressbuchLader } from './data/adressbuch.ts'
+import { CockpitPersonen } from './data/personenquelle.ts'
 import type { EntwurfArt, MailQuelle } from './data/quelle.ts'
 import type { Anlage, Mailbox, MessageDetail } from './data/types.ts'
 import { useGemerkt, useSchema } from './lib/einstellungen.ts'
@@ -127,6 +129,7 @@ export function VerfassenFenster({ mailbox, id, art }: { mailbox: string; id: st
   const quelle = useMemo(neueQuelle, [])
   const [postfaecher, setPostfaecher] = useState<Mailbox[]>([])
   const entwurf = useMemo(() => ({ mailbox, id, art }), [mailbox, id, art])
+  const adressbuch = useMemo(() => adressbuchLader(new CockpitPersonen(quelle as CockpitQuelle)), [quelle])
 
   useEffect(() => {
     quelle.postfaecher().then(setPostfaecher, (e) => hinweis(meldung(e)))
@@ -139,6 +142,7 @@ export function VerfassenFenster({ mailbox, id, art }: { mailbox: string; id: st
         quelle={quelle}
         entwurf={entwurf}
         postfaecher={postfaecher}
+        adressbuch={adressbuch}
         onGesendet={async (von) => {
           await meldeAenderung({ hinweis: `Nachricht gesendet (von ${von}).` })
           await fensterAktionen.zerstoeren()

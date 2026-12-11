@@ -37,6 +37,10 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import type { EntwurfArt, EntwurfDaten, MailQuelle } from '../data/quelle.ts'
 import type { Mailbox } from '../data/types.ts'
+import type { AdressbuchLader } from '../data/adressbuch.ts'
+import { namenPruefen, type Adressbucheintrag } from '../lib/personen.ts'
+import { Adressbuch } from './Adressbuch.tsx'
+import { Adressfeld } from './Adressfeld.tsx'
 import { groesse } from '../lib/darstellung.ts'
 import { beimSchliessen } from '../lib/fenster.ts'
 import { EigenesFenster } from './EigenesFenster.tsx'
@@ -60,6 +64,8 @@ interface Props {
   onHinweis: (text: string) => void
   /** Im eigenen Systemfenster statt als Fenster im Hauptfenster. */
   eigenesFenster?: boolean
+  /** Vorschläge und «Adressbuch»; ohne bleiben die Felder reiner Text. */
+  adressbuch?: AdressbuchLader
 }
 
 const adressen = (s: string) =>
@@ -94,7 +100,7 @@ function editorDokument(html: string) {
  * Ereignis-Attribute still. `allow-same-origin` braucht es, damit das Menüband
  * den Text formatieren und wir ihn zum Speichern auslesen können.
  */
-export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliessen, onHinweis, eigenesFenster }: Props) {
+export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliessen, onHinweis, eigenesFenster, adressbuch }: Props) {
   const [mailbox, setMailbox] = useState(entwurf.mailbox)
   const [id, setId] = useState(entwurf.id)
   const [daten, setDaten] = useState<EntwurfDaten | null>(null)
@@ -116,6 +122,29 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
   }
   const rahmen = useRef<HTMLIFrameElement>(null)
   const anRef = useRef<HTMLInputElement>(null)
+  const [buch, setBuch] = useState<Adressbucheintrag[]>([])
+  const [buchOffen, setBuchOffen] = useState(false)
+  // Das Adressbuch des eigenen Postfachs — auch wenn aus einem geteilten gesendet wird.
+  const eigenesPostfach = postfaecher.find((b) => b.eigenes)?.address
+  useEffect(() => {
+    if (!adressbuch || !eigenesPostfach) return
+    let aktiv = true
+    adressbuch(eigenesPostfach).then((b) => aktiv && setBuch(b), () => {})
+    return () => {
+      aktiv = false
+    }
+  }, [adressbuch, eigenesPostfach])
+
+  /** «Namen überprüfen» wie Outlook: Namen ohne @ zu Adressen auflösen. */
+  const namenUeberpruefen = () => {
+    const a = namenPruefen(an, buch)
+    const c = namenPruefen(cc, buch)
+    if (a.feld !== an || c.feld !== cc) aendern()
+    setAn(a.feld)
+    setCc(c.feld)
+    const unklar = [...a.unklar, ...c.unklar]
+    onHinweis(unklar.length ? `Nicht eindeutig: ${unklar.join(', ')}` : 'Alle Namen sind aufgelöst.')
+  }
 
   useEffect(() => {
     let aktiv = true
@@ -320,8 +349,8 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
         {
           label: 'Namen',
           befehle: [
-            { id: 'adressbuch', label: 'Adressbuch', icon: <Book24Regular />, groesse: 'gross', aktion: nicht('Das Adressbuch'), nurKlassisch: true },
-            { id: 'pruefen', label: 'Namen überprüfen', icon: <PersonSearch24Regular />, groesse: 'gross', aktion: nicht('Namen überprüfen'), nurKlassisch: true },
+            { id: 'adressbuch', label: 'Adressbuch', icon: <Book24Regular />, groesse: 'gross', aktion: () => setBuchOffen(true), deaktiviert: !adressbuch, nurKlassisch: true },
+            { id: 'pruefen', label: 'Namen überprüfen', icon: <PersonSearch24Regular />, groesse: 'gross', aktion: namenUeberpruefen, deaktiviert: !adressbuch, nurKlassisch: true },
           ],
         },
         {
@@ -415,12 +444,16 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
               <span className="vf-wert">{mailbox}</span>
             </div>
             <div className="vf-feld">
-              <button type="button" className="vf-label">An</button>
-              <input ref={anRef} value={an} onChange={(e) => (aendern(), setAn(e.target.value))} aria-label="An" />
+              <button type="button" className="vf-label" onClick={() => adressbuch && setBuchOffen(true)}>
+                An
+              </button>
+              <Adressfeld ref={anRef} wert={an} onWert={(v) => (aendern(), setAn(v))} buch={buch} label="An" />
             </div>
             <div className="vf-feld">
-              <button type="button" className="vf-label">Cc</button>
-              <input value={cc} onChange={(e) => (aendern(), setCc(e.target.value))} aria-label="Cc" />
+              <button type="button" className="vf-label" onClick={() => adressbuch && setBuchOffen(true)}>
+                Cc
+              </button>
+              <Adressfeld wert={cc} onWert={(v) => (aendern(), setCc(v))} buch={buch} label="Cc" />
             </div>
           </div>
         </div>
@@ -477,6 +510,20 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
           </DialogBody>
         </DialogSurface>
       </Dialog>
+      {buchOffen && (
+        <Adressbuch
+          buch={buch}
+          an={an}
+          cc={cc}
+          onFertig={(neuAn, neuCc) => {
+            if (neuAn !== an || neuCc !== cc) aendern()
+            setAn(neuAn)
+            setCc(neuCc)
+            setBuchOffen(false)
+          }}
+          onSchliessen={() => setBuchOffen(false)}
+        />
+      )}
     </Rahmen>
   )
 }
