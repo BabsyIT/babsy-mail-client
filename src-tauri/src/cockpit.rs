@@ -1,0 +1,275 @@
+//! Anfragen an das Cockpit laufen über Rust, nicht über `fetch` im Webview:
+//! So bleibt das Sitzungstoken ausserhalb von JavaScript, und es gibt keine
+//! CORS-Regeln, die das Cockpit für ein Desktopprogramm erst lockern müsste.
+
+use crate::Zustand;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+use tokio::sync::oneshot;
+
+/// Grenze von Microsoft je Nachricht; das Cockpit prüft sie auch, aber erst
+/// nachdem die Datei hochgeladen ist.
+const MAX_ANHANG: u64 = 25 * 1024 * 1024;
+
+#[derive(Deserialize)]
+pub struct Anfrage {
+    methode: String,
+    pfad: String,
+    rumpf: Option<Value>,
+}
+
+#[derive(Serialize)]
+pub struct Antwort {
+    status: u16,
+    daten: Value,
+}
+
+/// Nur diese Bereiche des Cockpits sind erreichbar. Was sonst noch hinter
+/// derselben Sitzung liegt (Buchhaltung, Personal), geht das Mailprogramm
+/// nichts an.
+fn erlaubt(pfad: &str) -> bool {
+    pfad.starts_with("/api/mailbox-client/") || pfad == "/api/mobile/sitzung"
+}
+
+fn ziel(zustand: &Zustand, pfad: &str) -> Result<(reqwest::Url, String), String> {
+    let s = zustand.sitzung.lock().unwrap().clone().ok_or("abgemeldet")?;
+    let basis = reqwest::Url::parse(s.server.basis()).expect("feste Adresse");
+    let u = basis.join(pfad).map_err(|e| e.to_string())?;
+    // Erst nach dem Zusammensetzen prüfen: `..` und `%2e%2e` sind dann
+    // aufgelöst, und ein Pfad mit eigenem Host ist hier schon aufgefallen.
+    if u.origin() != basis.origin() || !erlaubt(u.path()) {
+        return Err(format!("Pfad nicht erlaubt: {pfad}"));
+    }
+    Ok((u, s.token))
+}
+
+/// Ein 401 heisst: Sitzung abgelaufen oder im Cockpit gelöscht. Dann auch
+/// hier vergessen, damit der nächste Start gleich zur Anmeldung führt.
+fn bei_401(zustand: &Zustand, status: reqwest::StatusCode) {
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        *zustand.sitzung.lock().unwrap() = None;
+        crate::sitzung::vergessen(&zustand.ordner);
+    }
+}
+
+#[tauri::command]
+pub async fn cockpit(zustand: State<'_, Zustand>, anfrage: Anfrage) -> Result<Antwort, String> {
+    let (u, token) = ziel(&zustand, &anfrage.pfad)?;
+    let methode = reqwest::Method::from_bytes(anfrage.methode.as_bytes()).map_err(|e| e.to_string())?;
+    let mut r = zustand.http.request(methode, u).bearer_auth(token);
+    if let Some(rumpf) = &anfrage.rumpf {
+        r = r.json(rumpf);
+    }
+    let antwort = r.send().await.map_err(|e| format!("Das Cockpit ist nicht erreichbar: {e}"))?;
+    let status = antwort.status();
+    bei_401(&zustand, status);
+    let text = antwort.text().await.map_err(|e| e.to_string())?;
+    let daten = if text.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_str(&text).unwrap_or(Value::String(text))
+    };
+    Ok(Antwort { status: status.as_u16(), daten })
+}
+
+async fn lade_anlage(zustand: &Zustand, mailbox: &str, nachricht: &str, anlage: &str) -> Result<Vec<u8>, String> {
+    let pfad = format!("/api/mailbox-client/messages/{}/attachments/{}", kodiere(nachricht), kodiere(anlage));
+    let (mut u, token) = ziel(zustand, &pfad)?;
+    u.query_pairs_mut().append_pair("mailbox", mailbox);
+    let r = zustand.http.get(u).bearer_auth(token).send().await.map_err(|e| e.to_string())?;
+    let status = r.status();
+    bei_401(zustand, status);
+    if !status.is_success() {
+        return Err(format!("Die Anlage liess sich nicht laden ({status})."));
+    }
+    Ok(r.bytes().await.map_err(|e| e.to_string())?.to_vec())
+}
+
+fn kodiere(teil: &str) -> String {
+    url::form_urlencoded::byte_serialize(teil.as_bytes()).collect::<String>().replace('+', "%20")
+}
+
+/// «Speichern unter» wie in Outlook. `false` heisst: abgebrochen.
+#[tauri::command]
+pub async fn anlage_speichern(
+    app: AppHandle,
+    zustand: State<'_, Zustand>,
+    mailbox: String,
+    nachricht_id: String,
+    anlage_id: String,
+    name: String,
+) -> Result<bool, String> {
+    let (tx, rx) = oneshot::channel();
+    app.dialog().file().set_file_name(dateiname(&name)).save_file(move |p| {
+        let _ = tx.send(p);
+    });
+    let Some(ziel) = rx.await.ok().flatten() else { return Ok(false) };
+    let ziel = ziel.into_path().map_err(|e| e.to_string())?;
+    let inhalt = lade_anlage(&zustand, &mailbox, &nachricht_id, &anlage_id).await?;
+    std::fs::write(&ziel, inhalt).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// Öffnen mit dem zuständigen Programm. Ausführbares bleibt zu: Ein
+/// Doppelklick auf eine Anlage darf kein Programm starten — Outlook sperrt
+/// diese Endungen ebenfalls.
+#[tauri::command]
+pub async fn anlage_oeffnen(
+    app: AppHandle,
+    zustand: State<'_, Zustand>,
+    mailbox: String,
+    nachricht_id: String,
+    anlage_id: String,
+    name: String,
+) -> Result<(), String> {
+    let name = dateiname(&name);
+    if ausfuehrbar(&name) {
+        return Err(format!("«{name}» könnte ein Programm starten. Speichern Sie die Anlage und prüfen Sie sie zuerst."));
+    }
+    let inhalt = lade_anlage(&zustand, &mailbox, &nachricht_id, &anlage_id).await?;
+    // Ein eigener Unterordner je Anlage, damit gleichnamige Dateien aus
+    // verschiedenen Mails einander nicht überschreiben.
+    let ordner = app
+        .path()
+        .temp_dir()
+        .map_err(|e| e.to_string())?
+        .join("babsy-mail")
+        .join(crate::anmeldung::zufall(9));
+    std::fs::create_dir_all(&ordner).map_err(|e| e.to_string())?;
+    let datei = ordner.join(&name);
+    std::fs::write(&datei, inhalt).map_err(|e| e.to_string())?;
+    app.opener()
+        .open_path(datei.to_string_lossy(), None::<&str>)
+        .map_err(|e| format!("Kein Programm für «{name}» gefunden: {e}"))
+}
+
+/// «Datei anfügen»: Dateiauswahl des Systems, dann Hochladen an den Entwurf.
+/// Gibt die Namen der angefügten Dateien zurück; leer heisst abgebrochen.
+#[tauri::command]
+pub async fn anlagen_anfuegen(
+    app: AppHandle,
+    zustand: State<'_, Zustand>,
+    mailbox: String,
+    entwurf_id: String,
+) -> Result<Vec<String>, String> {
+    let (tx, rx) = oneshot::channel();
+    app.dialog().file().pick_files(move |p| {
+        let _ = tx.send(p);
+    });
+    let Some(dateien) = rx.await.ok().flatten() else { return Ok(vec![]) };
+
+    let pfad = format!("/api/mailbox-client/drafts/{}/attachments", kodiere(&entwurf_id));
+    let mut angefuegt = vec![];
+    for d in dateien {
+        let p = d.into_path().map_err(|e| e.to_string())?;
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Anlage".into());
+        let groesse = std::fs::metadata(&p).map_err(|e| e.to_string())?.len();
+        if groesse > MAX_ANHANG {
+            return Err(format!(
+                "«{name}» ist {} MB gross. Microsoft nimmt höchstens 25 MB je Nachricht an — bitte über einen Link teilen.",
+                groesse / 1024 / 1024
+            ));
+        }
+        let inhalt = std::fs::read(&p).map_err(|e| e.to_string())?;
+        let teil = reqwest::multipart::Part::bytes(inhalt)
+            .file_name(name.clone())
+            .mime_str(inhaltstyp(&p))
+            .map_err(|e| e.to_string())?;
+        let (mut u, token) = ziel(&zustand, &pfad)?;
+        u.query_pairs_mut().append_pair("mailbox", &mailbox);
+        let r = zustand
+            .http
+            .post(u)
+            .bearer_auth(token)
+            .multipart(reqwest::multipart::Form::new().part("file", teil))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        let status = r.status();
+        bei_401(&zustand, status);
+        if !status.is_success() {
+            let fehler = r.json::<Value>().await.ok().and_then(|v| v["error"].as_str().map(String::from));
+            return Err(fehler.unwrap_or_else(|| format!("«{name}» liess sich nicht anfügen ({status}).")));
+        }
+        angefuegt.push(name);
+    }
+    Ok(angefuegt)
+}
+
+/// Der Name kommt vom Absender. Ohne Pfadteile und Steuerzeichen, damit er
+/// nicht aus dem Zielordner hinausführt.
+fn dateiname(roh: &str) -> String {
+    let n: String = roh
+        .chars()
+        .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })
+        .collect();
+    let n = n.trim().trim_start_matches('.').to_string();
+    if n.is_empty() { "Anlage".into() } else { n }
+}
+
+fn ausfuehrbar(name: &str) -> bool {
+    const ENDUNGEN: &[&str] = &[
+        "exe", "com", "bat", "cmd", "msi", "msix", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "scr",
+        "pif", "cpl", "jar", "lnk", "url", "reg", "inf", "app", "command", "sh", "desktop", "appimage", "deb",
+        "rpm", "pkg", "dmg", "iso", "html", "htm", "svg",
+    ];
+    Path::new(name)
+        .extension()
+        .map(|e| ENDUNGEN.contains(&e.to_string_lossy().to_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn inhaltstyp(p: &PathBuf) -> &'static str {
+    let e = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    match e.as_str() {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "ics" => "text/calendar",
+        "zip" => "application/zip",
+        "doc" => "application/msword",
+        "xls" => "application/vnd.ms-excel",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nur_postfachbereich_erlaubt() {
+        assert!(erlaubt("/api/mailbox-client/folders"));
+        assert!(erlaubt("/api/mobile/sitzung"));
+        assert!(!erlaubt("/api/accounting/journal"));
+        assert!(!erlaubt("/api/mailbox-client"));
+    }
+
+    #[test]
+    fn dateiname_ohne_pfad() {
+        assert_eq!(dateiname("../../.bashrc"), "_.._.bashrc");
+        assert_eq!(dateiname("Rechnung 2026.pdf"), "Rechnung 2026.pdf");
+        assert_eq!(dateiname(""), "Anlage");
+    }
+
+    #[test]
+    fn ausfuehrbares_bleibt_zu() {
+        assert!(ausfuehrbar("Rechnung.PDF.exe"));
+        assert!(!ausfuehrbar("Rechnung.pdf"));
+    }
+
+    #[test]
+    fn kodiert_kennungen() {
+        assert_eq!(kodiere("AA/b+c="), "AA%2Fb%2Bc%3D");
+    }
+}

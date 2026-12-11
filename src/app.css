@@ -1,0 +1,1857 @@
+/*
+ * Babsy Mail — Aussehen im Stil von Outlook 2024 (klassisches Outlook mit der
+ * Fluent-Optik seit 2023) in den Farben der Babsy Guidelines V2 | 2026.
+ *
+ * Farben kommen aus den CSS-Variablen, die FluentProvider setzt
+ * (--colorNeutralBackground1 …). So stimmen Hell und Dunkel ohne doppelte Regeln.
+ */
+
+/* Carlito ist metrisch gleich wie Calibri und steht unter der SIL Open Font
+   License (src/fonts/OFL.txt). Mitgeliefert, weil Linux Calibri nicht hat —
+   ist Calibri installiert, gewinnt es, weil es in der Schriftliste vorne steht. */
+@font-face {
+  font-family: 'Carlito';
+  src: url('./fonts/Carlito-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Carlito';
+  src: url('./fonts/Carlito-Bold.ttf') format('truetype');
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Carlito';
+  src: url('./fonts/Carlito-Italic.ttf') format('truetype');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: 'Calibri', 'Carlito', 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: default;
+}
+
+button:disabled {
+  opacity: 0.4;
+}
+
+button:focus-visible,
+[role='treeitem']:focus-visible,
+[role='option']:focus-visible {
+  outline: 2px solid var(--colorStrokeFocus2);
+  outline-offset: -2px;
+}
+
+/* Variablen am Provider, damit sie auch in Menüs und Hinweisen gelten, die
+   Fluent ausserhalb von .app rendert. Doppelte Klasse, weil Fluent seine
+   eigenen Variablen zur Laufzeit nachlädt und sonst gewinnen würde. */
+.fui-FluentProvider.schema {
+  --babsy-mint: #009fad;
+  --babsy-purpur: #a71a80;
+  --babsy-hellmint: #89cdd3;
+  --auswahl: var(--colorBrandBackground2);
+  --auswahl-hover: var(--colorBrandBackground2Hover);
+  --flaeche: var(--colorNeutralBackground2);
+  --karte: var(--colorNeutralBackground1);
+  --linie: var(--colorNeutralStroke2);
+}
+
+.app {
+  display: grid;
+  /* minmax(0, …): Sonst bestimmt die längste Zeile im Menüband die Breite und
+     schiebt das Fenster rechts aus dem Bild. Was nicht passt, wird abgeschnitten
+     — Etappe 1 klappt es wie Office in ein «Weitere»-Menü. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  height: 100%;
+  background: var(--flaeche);
+  color: var(--colorNeutralForeground1);
+  font-size: 14px;
+  user-select: none;
+}
+
+/* Office-Designs. «Bunt» färbt die Titelleiste in der Programmfarbe — bei
+   Outlook Blau, hier Babsy-Mint. */
+.fui-FluentProvider.schema-bunt {
+  --titel-bg: #00808b;
+  --titel-fg: #ffffff;
+  --titel-knopf-hover: rgba(255, 255, 255, 0.16);
+  --suche-bg: rgba(255, 255, 255, 0.92);
+  --suche-fg: #1f2323;
+}
+
+.fui-FluentProvider.schema-weiss {
+  --titel-bg: var(--colorNeutralBackground1);
+  --titel-fg: var(--colorNeutralForeground1);
+  --titel-knopf-hover: var(--colorSubtleBackgroundHover);
+  --suche-bg: var(--colorNeutralBackground3);
+  --suche-fg: var(--colorNeutralForeground1);
+  --flaeche: var(--colorNeutralBackground1);
+}
+
+.fui-FluentProvider.schema-dunkelgrau {
+  --colorNeutralBackground1: #3a3a3a;
+  --colorNeutralBackground2: #2e2e2e;
+  --colorNeutralBackground3: #444444;
+  --titel-bg: #262626;
+  --titel-fg: #f0f0f0;
+  --titel-knopf-hover: rgba(255, 255, 255, 0.1);
+  --suche-bg: #4a4a4a;
+  --suche-fg: #f0f0f0;
+  --auswahl: #00535b;
+  --auswahl-hover: #006069;
+}
+
+.fui-FluentProvider.schema-schwarz {
+  --colorNeutralBackground1: #1f1f1f;
+  --colorNeutralBackground2: #141414;
+  --colorNeutralBackground3: #2a2a2a;
+  --titel-bg: #0a0a0a;
+  --titel-fg: #f0f0f0;
+  --titel-knopf-hover: rgba(255, 255, 255, 0.1);
+  --suche-bg: #2c2c2c;
+  --suche-fg: #f0f0f0;
+  --auswahl: #00434a;
+  --auswahl-hover: #00535b;
+}
+
+/* ── Titelleiste ─────────────────────────────────────────────── */
+
+.titelleiste {
+  display: grid;
+  grid-template-columns: 1fr minmax(240px, 560px) 1fr;
+  align-items: center;
+  height: 40px;
+  padding-left: 8px;
+  background: var(--titel-bg);
+  color: var(--titel-fg);
+}
+
+.tl-links,
+.tl-rechts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+
+.tl-rechts {
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.tl-symbol {
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+}
+
+.tl-knopf {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+}
+
+.tl-knopf:hover:not(:disabled) {
+  background: var(--titel-knopf-hover);
+}
+
+.tl-suche {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--suche-bg);
+  color: var(--suche-fg);
+  border: 1px solid transparent;
+}
+
+.tl-suche:focus-within {
+  border-color: var(--babsy-mint);
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground1);
+}
+
+.tl-suche input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.tl-titel {
+  overflow: hidden;
+  padding: 0 12px;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+
+.tl-fenster {
+  display: flex;
+  height: 100%;
+}
+
+.tl-fenster button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 100%;
+}
+
+.tl-fenster button:hover {
+  background: var(--titel-knopf-hover);
+}
+
+.tl-fenster .tl-schliessen:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+/* ── Menüband ────────────────────────────────────────────────── */
+
+.menueband {
+  position: relative;
+  min-width: 0;
+  padding: 0 8px 6px;
+  background: var(--flaeche);
+}
+
+.mb-reiterleiste {
+  display: flex;
+  gap: 2px;
+  height: 36px;
+  align-items: stretch;
+}
+
+.mb-reiter {
+  position: relative;
+  padding: 0 10px;
+  color: var(--colorNeutralForeground2);
+}
+
+.mb-reiter:hover {
+  color: var(--colorNeutralForeground1);
+}
+
+.mb-reiter.aktiv {
+  color: var(--colorBrandForeground1);
+  font-weight: 600;
+}
+
+.mb-reiter.aktiv::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--colorBrandForeground1);
+}
+
+.mb-datei {
+  color: var(--colorNeutralForeground1);
+}
+
+.mb-flaeche {
+  display: flex;
+  align-items: stretch;
+  min-height: 96px;
+  padding: 4px 36px 0 4px;
+  border-radius: 8px;
+  background: var(--karte);
+  box-shadow: var(--shadow4);
+  overflow: hidden;
+}
+
+.vereinfacht .mb-flaeche {
+  min-height: 44px;
+  align-items: center;
+  padding-top: 0;
+}
+
+.mb-gruppen {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mb-gruppe {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  padding: 0 6px;
+  border-right: 1px solid var(--linie);
+}
+
+.vereinfacht .mb-gruppe {
+  flex-direction: row;
+  align-items: center;
+  padding: 0;
+  border: none;
+}
+
+.mb-gruppe-inhalt {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+}
+
+.vereinfacht .mb-gruppe-inhalt {
+  align-items: center;
+}
+
+.mb-gruppe-label {
+  padding: 2px 0 3px;
+  font-size: 11px;
+  color: var(--colorNeutralForeground3);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.mb-gruppe-zu .mb-gross {
+  min-width: 64px;
+}
+
+.mb-gruppe-zu .mb-label {
+  white-space: nowrap;
+}
+
+.mb-trenner-einfach {
+  width: 1px;
+  height: 24px;
+  margin: 0 6px;
+  background: var(--linie);
+}
+
+.mb-spalte {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.mb-befehl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.mb-befehl:hover:not(:disabled),
+.mb-teilpfeil:hover:not(:disabled) {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.mb-befehl:active:not(:disabled) {
+  background: var(--colorSubtleBackgroundPressed);
+}
+
+.mb-befehl.mb-gedrueckt {
+  background: var(--auswahl);
+}
+
+.mb-icon {
+  display: grid;
+  place-items: center;
+  color: var(--colorBrandForeground1);
+}
+
+.mb-gross {
+  flex-direction: column;
+  justify-content: flex-start;
+  min-width: 52px;
+  max-width: 84px;
+  height: 68px;
+  padding: 6px 4px 2px;
+  gap: 4px;
+}
+
+.mb-gross .mb-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.mb-gross .mb-label {
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+}
+
+.mb-klein {
+  height: 22px;
+  padding: 0 6px 0 4px;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.mb-klein .mb-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mb-einfach {
+  height: 32px;
+  padding: 0 8px;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.mb-einfach .mb-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mb-pfeil {
+  margin-left: 2px;
+  vertical-align: middle;
+  width: 12px;
+  height: 12px;
+}
+
+.mb-geteilt {
+  display: flex;
+  border-radius: 4px;
+}
+
+.mb-geteilt.mb-gross {
+  flex-direction: column;
+  padding: 0;
+  height: 68px;
+}
+
+.mb-geteilt.mb-gross > .mb-befehl {
+  height: 50px;
+  padding-bottom: 0;
+}
+
+.mb-geteilt.mb-gross > .mb-befehl .mb-label {
+  display: none;
+}
+
+.mb-geteilt.mb-gross .mb-teilpfeil {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 22px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.mb-teil-label {
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mb-geteilt.mb-gross .mb-teilpfeil svg {
+  width: 10px;
+  height: 10px;
+}
+
+.mb-geteilt.mb-gross > .mb-befehl .mb-icon {
+  margin-top: 8px;
+}
+
+.mb-geteilt:not(.mb-gross) {
+  align-items: center;
+}
+
+.mb-teilpfeil {
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  padding: 0 2px;
+  align-self: stretch;
+}
+
+.mb-layout {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--colorNeutralForeground2);
+}
+
+.mb-layout:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.keytip {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  z-index: 10;
+  transform: translate(-50%, 30%);
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid var(--colorNeutralStroke1);
+  background: var(--colorNeutralBackground1);
+  color: var(--colorNeutralForeground1);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: var(--shadow4);
+  pointer-events: none;
+}
+
+/* ── Hauptbereich ────────────────────────────────────────────── */
+
+.hauptbereich {
+  display: grid;
+  grid-template-columns: 48px auto minmax(0, 1fr);
+  min-height: 0;
+  padding: 0 8px 0 0;
+  gap: 0;
+}
+
+.navleiste {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.nav-knopf {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  color: var(--colorNeutralForeground2);
+}
+
+.nav-knopf:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.nav-knopf.aktiv {
+  color: var(--colorBrandForeground1);
+  background: var(--karte);
+}
+
+.nav-knopf.aktiv::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--babsy-purpur);
+}
+
+.nav-zaehler {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--babsy-purpur);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+/* ── Ordnerbereich ───────────────────────────────────────────── */
+
+.ordnerbereich {
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  min-height: 0;
+  margin-right: 8px;
+}
+
+.ordnerbereich.minimiert {
+  width: 36px;
+  align-items: center;
+}
+
+.ob-kopf {
+  display: flex;
+  justify-content: flex-end;
+  height: 28px;
+}
+
+.ob-klappknopf {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--colorNeutralForeground2);
+}
+
+.ob-klappknopf:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.ob-senkrecht {
+  margin-top: 12px;
+  writing-mode: vertical-rl;
+  font-weight: 600;
+  color: var(--colorNeutralForeground2);
+}
+
+.ob-baum {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 12px;
+}
+
+.ob-baum ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ob-abschnitt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 30px;
+  margin-top: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.ob-abschnitt:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.ob-postfach-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ob-zeile {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding-right: 8px;
+  border-radius: 4px;
+  color: var(--colorNeutralForeground1);
+}
+
+.ob-zeile:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.ob-zeile.gewaehlt {
+  background: var(--auswahl);
+  font-weight: 600;
+}
+
+.ob-zeile.ziehziel {
+  background: var(--auswahl-hover);
+  outline: 2px dashed var(--babsy-mint);
+  outline-offset: -2px;
+}
+
+.ob-zeile.ungelesen .ob-name {
+  font-weight: 600;
+}
+
+.ob-pfeil {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  margin-left: 4px;
+  color: var(--colorNeutralForeground3);
+}
+
+.ob-symbol {
+  display: grid;
+  place-items: center;
+  color: var(--colorNeutralForeground2);
+}
+
+.ob-name {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ob-zahl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--colorBrandForeground1);
+}
+
+.ob-zahl-gesamt {
+  font-weight: 400;
+  color: var(--colorNeutralForeground3);
+}
+
+/* ── Liste und Lesebereich ───────────────────────────────────── */
+
+.liste-und-lesen {
+  display: grid;
+  min-height: 0;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--karte);
+  box-shadow: var(--shadow4);
+}
+
+.lesebereich-rechts .liste-und-lesen {
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+}
+
+.lesebereich-unten .liste-und-lesen {
+  grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.lesebereich-aus .liste-und-lesen {
+  grid-template-columns: 1fr;
+}
+
+.mailliste {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--linie);
+}
+
+.lesebereich-unten .mailliste {
+  border-right: none;
+  border-bottom: 1px solid var(--linie);
+}
+
+.ml-kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.ml-filter {
+  display: flex;
+  gap: 14px;
+}
+
+.ml-filter button {
+  position: relative;
+  height: 40px;
+  color: var(--colorNeutralForeground2);
+}
+
+.ml-filter button.aktiv {
+  color: var(--colorNeutralForeground1);
+  font-weight: 600;
+}
+
+.ml-filter button.aktiv::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--colorBrandForeground1);
+}
+
+.ml-sortierung {
+  display: flex;
+  align-items: center;
+}
+
+.ml-sortknopf {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--colorNeutralForeground2);
+}
+
+.ml-sortknopf:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.ml-suchhinweis {
+  padding: 6px 12px;
+  font-size: 12px;
+  background: var(--colorBrandBackground2);
+  color: var(--colorBrandForeground2);
+}
+
+.ml-liste {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.ml-leer {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--colorNeutralForeground3);
+}
+
+.ml-gruppentitel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--colorNeutralForeground2);
+  text-align: left;
+}
+
+.ml-eintrag {
+  position: relative;
+  padding: 7px 10px 8px 16px;
+  border-bottom: 1px solid var(--colorNeutralStroke3);
+}
+
+.ml-eintrag:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.ml-eintrag.gewaehlt {
+  background: var(--auswahl);
+}
+
+.ml-eintrag.ungelesen::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--babsy-mint);
+}
+
+.ml-zeile1,
+.ml-zeile2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ml-von {
+  flex: 1;
+  overflow: hidden;
+  font-size: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ungelesen .ml-von {
+  font-weight: 700;
+}
+
+.ml-symbole {
+  display: flex;
+  gap: 2px;
+  color: var(--colorNeutralForeground3);
+}
+
+.ml-wichtig {
+  color: var(--colorPaletteRedForeground1);
+}
+
+.ml-aktionen {
+  display: none;
+  gap: 2px;
+}
+
+.ml-eintrag:hover .ml-aktionen {
+  display: flex;
+}
+
+.ml-aktionen button,
+.ml-flagge {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 4px;
+  color: var(--colorNeutralForeground2);
+}
+
+.ml-aktionen button:hover,
+.ml-flagge:hover {
+  background: var(--colorSubtleBackgroundPressed);
+}
+
+.ml-flagge.notFlagged {
+  visibility: hidden;
+}
+
+.ml-eintrag:hover .ml-flagge.notFlagged {
+  visibility: visible;
+}
+
+.ml-flagge.flagged {
+  color: var(--colorPaletteRedForeground1);
+}
+
+.ml-flagge.complete {
+  color: #2e9e6b;
+}
+
+.ml-betreff {
+  flex: 1;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ungelesen .ml-betreff {
+  color: var(--colorBrandForeground1);
+  font-weight: 600;
+}
+
+.ml-zeit {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--colorNeutralForeground3);
+}
+
+.ungelesen .ml-zeit {
+  color: var(--colorBrandForeground1);
+  font-weight: 600;
+}
+
+.ml-vorschau {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--colorNeutralForeground3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ml-kategorien,
+.lb-kategorien {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.kategorie {
+  padding: 0 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--kat) 18%, transparent);
+  border-left: 3px solid var(--kat);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.lesebereich {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px 20px 0;
+  user-select: text;
+}
+
+.lesebereich.im-fenster {
+  height: 100%;
+}
+
+.lesebereich.leer {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--colorNeutralForeground3);
+  text-align: center;
+}
+
+.lb-leer-symbol {
+  width: 64px;
+  height: 64px;
+  color: var(--babsy-hellmint);
+}
+
+.lb-leer-titel {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--colorNeutralForeground2);
+}
+
+.lb-leer-text {
+  max-width: 300px;
+  font-size: 13px;
+}
+
+.lb-betreffzeile {
+  margin-bottom: 14px;
+}
+
+.lb-betreff {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.lb-kopf {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.lb-absender {
+  flex: 1;
+  min-width: 0;
+}
+
+.lb-vonzeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.lb-von {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lb-adresse,
+.lb-an {
+  font-size: 13px;
+  color: var(--colorNeutralForeground2);
+}
+
+.lb-an {
+  margin-top: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lb-feld {
+  color: var(--colorNeutralForeground3);
+}
+
+.lb-hinweis {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--colorPaletteRedForeground1);
+}
+
+.lb-rechts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.lb-aktionen {
+  display: flex;
+  border: 1px solid var(--linie);
+  border-radius: 6px;
+}
+
+.lb-aktionen button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  color: var(--colorBrandForeground1);
+}
+
+.lb-aktionen button + button {
+  border-left: 1px solid var(--linie);
+}
+
+.lb-aktionen button:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.lb-datum {
+  font-size: 12px;
+  color: var(--colorNeutralForeground3);
+  white-space: nowrap;
+}
+
+.lb-anlagen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0 2px;
+}
+
+.lb-anlage {
+  display: flex;
+  align-items: stretch;
+  max-width: 280px;
+  border: 1px solid var(--linie);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.lb-anlage-oeffnen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 4px 6px 10px;
+  text-align: left;
+}
+
+.lb-anlage-menue {
+  padding: 0 6px;
+}
+
+.lb-anlage-oeffnen:hover,
+.lb-anlage-menue:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.lb-bilder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--linie);
+  border-radius: 4px;
+  background: var(--colorNeutralBackground2);
+  font-size: 12px;
+  text-align: left;
+}
+
+.lb-bilder:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.lb-anlage .pdf {
+  color: #c4314b;
+}
+
+.lb-anlage-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lb-anlage-name {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lb-anlage-groesse {
+  font-size: 11px;
+  color: var(--colorNeutralForeground3);
+}
+
+.lb-text {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  margin-top: 12px;
+  border: none;
+  background: transparent;
+}
+
+/* ── Statusleiste ────────────────────────────────────────────── */
+
+.statusleiste {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+  background: var(--flaeche);
+}
+
+.sl-fueller {
+  flex: 1;
+}
+
+.statusleiste button {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  min-width: 22px;
+  border-radius: 3px;
+}
+
+.statusleiste button:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.statusleiste button.aktiv {
+  background: var(--auswahl);
+}
+
+.sl-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sl-zoom input {
+  width: 90px;
+  accent-color: var(--babsy-mint);
+}
+
+.sl-prozent {
+  width: 38px;
+  text-align: right;
+}
+
+/* ── Fenster, Verfassen ──────────────────────────────────────── */
+
+.fenster {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--flaeche);
+  box-shadow: var(--shadow64);
+  border: 1px solid var(--colorNeutralStroke1);
+}
+
+.fenster-titel {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding-left: 10px;
+  background: var(--titel-bg);
+  color: var(--titel-fg);
+  font-size: 12px;
+  touch-action: none;
+}
+
+.fenster-name {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fenster-inhalt {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--karte);
+}
+
+.verfassen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--flaeche);
+}
+
+.verfassen .menueband {
+  padding-top: 0;
+}
+
+.vf-kopf {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px 0;
+  background: var(--karte);
+}
+
+.vf-senden {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 72px;
+  border-radius: 6px;
+  background: var(--colorBrandBackground);
+  color: var(--colorNeutralForegroundOnBrand);
+  font-weight: 600;
+}
+
+.vf-senden:hover {
+  background: var(--colorBrandBackgroundHover);
+}
+
+.vf-felder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.vf-feld {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.vf-betreff {
+  margin: 0 12px 0 94px;
+  background: var(--karte);
+}
+
+.vf-label {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 64px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--linie);
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.vf-label:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.vf-label-text {
+  border-color: transparent;
+}
+
+.vf-wert {
+  font-size: 13px;
+}
+
+.vf-feld input {
+  flex: 1;
+  height: 30px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--colorNeutralForeground1);
+  font: inherit;
+}
+
+.vf-text-bereich {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--karte);
+}
+
+.vf-editor {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: none;
+  /* Der Schreibbereich bleibt hell wie Papier, auch im dunklen Schema —
+     so sieht man, wie die Mail beim Empfänger ankommt. */
+  background: #fff;
+}
+
+.vf-laedt {
+  margin: auto;
+}
+
+.vf-anlagen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 12px 0 94px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--linie);
+  background: var(--karte);
+}
+
+.vf-anlage {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--linie);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.vf-anlage-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vf-anlage-groesse {
+  color: var(--colorNeutralForeground3);
+}
+
+.vf-anlage button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+}
+
+.vf-anlage button:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.vf-beschaeftigt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--linie);
+  background: var(--colorNeutralBackground2);
+  font-size: 12px;
+}
+
+/* ── Anmeldung ───────────────────────────────────────────────── */
+
+.anmeldung {
+  display: grid;
+  grid-template-rows: 32px 1fr auto;
+  height: 100vh;
+  background: linear-gradient(160deg, #e6f6f7 0%, #ffffff 55%);
+  color: #1f2323;
+}
+
+.schema-dunkelgrau .anmeldung,
+.schema-schwarz .anmeldung {
+  background: linear-gradient(160deg, #0d2c2f 0%, #1b1b1b 55%);
+  color: #f0f0f0;
+}
+
+.an-leiste {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.an-zu {
+  width: 46px;
+  font-size: 13px;
+}
+
+.an-zu:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+.an-karte {
+  align-self: center;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(420px, 90vw);
+  padding: 36px 40px 32px;
+  border-radius: 10px;
+  background: var(--colorNeutralBackground1);
+  box-shadow: var(--shadow16);
+  text-align: center;
+}
+
+.an-karte h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.an-karte .fui-Field {
+  width: 100%;
+  text-align: left;
+}
+
+.an-text,
+.an-klein {
+  margin: 0;
+  color: var(--colorNeutralForeground2);
+}
+
+.an-klein {
+  font-size: 12px;
+}
+
+.an-knopf {
+  width: 100%;
+}
+
+.an-link {
+  color: var(--colorBrandForegroundLink);
+  text-decoration: underline;
+}
+
+.an-warten {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.an-hinweis {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--colorPaletteYellowBackground1);
+  font-size: 13px;
+}
+
+.an-fehler {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--colorPaletteRedBackground1);
+  color: var(--colorPaletteRedForeground1);
+  font-size: 13px;
+}
+
+.an-fuss {
+  padding: 12px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--colorNeutralForeground3);
+}
+
+.ml-weitere {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  color: var(--colorBrandForegroundLink);
+  font-size: 13px;
+}
+
+.ml-weitere:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+/* ── Backstage ───────────────────────────────────────────────── */
+
+.backstage {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  background: var(--karte);
+}
+
+.bs-leiste {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 0;
+  background: #00808b;
+  color: #fff;
+}
+
+.schema-dunkelgrau .bs-leiste,
+.schema-schwarz .bs-leiste {
+  background: #00434a;
+}
+
+.bs-zurueck {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 0 16px 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+.bs-zurueck:hover,
+.bs-eintrag:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.bs-eintrag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 24px;
+  text-align: left;
+  font-size: 15px;
+}
+
+.bs-eintrag.aktiv {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.bs-fuss {
+  margin-top: auto;
+}
+
+.bs-inhalt {
+  overflow-y: auto;
+  padding: 32px 48px;
+  user-select: text;
+}
+
+.bs-inhalt h1 {
+  margin: 0 0 24px;
+  font-size: 32px;
+  font-weight: 300;
+}
+
+.bs-inhalt h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.bs-inhalt p {
+  margin: 0;
+  max-width: 560px;
+  color: var(--colorNeutralForeground2);
+}
+
+.bs-konto {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.bs-konto-name {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.bs-konto-adresse,
+.bs-konto-hinweis {
+  color: var(--colorNeutralForeground2);
+}
+
+.bs-konto-hinweis {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.bs-kachel {
+  display: flex;
+  gap: 20px;
+  padding: 18px 0;
+  border-top: 1px solid var(--linie);
+}
+
+.bs-kachel-knopf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 104px;
+  height: 104px;
+  flex-shrink: 0;
+  border: 1px solid var(--linie);
+  border-radius: 6px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--colorNeutralForeground1);
+}
+
+.bs-kachel-knopf svg {
+  width: 32px;
+  height: 32px;
+  color: var(--colorBrandForeground1);
+}
+
+.bs-kachel-knopf:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.bs-designs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bs-design input {
+  accent-color: var(--babsy-mint);
+}
+
+.bs-design {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bs-design-muster {
+  width: 48px;
+  height: 28px;
+  border-radius: 4px;
+  border: 1px solid var(--colorNeutralStroke1);
+}
+
+.bs-design-muster.bunt {
+  background: linear-gradient(#00808b 0 35%, #f5f5f5 35%);
+}
+
+.bs-design-muster.weiss {
+  background: #fff;
+}
+
+.bs-design-muster.dunkelgrau {
+  background: linear-gradient(#262626 0 35%, #3a3a3a 35%);
+}
+
+.bs-design-muster.schwarz {
+  background: #141414;
+}
+
+.bs-design-muster.system {
+  background: linear-gradient(135deg, #fff 50%, #141414 50%);
+}
+
+/* ── Sonstiges ───────────────────────────────────────────────── */
+
+.modul-platzhalter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0 0 8px 0;
+  border-radius: 8px;
+  background: var(--karte);
+  box-shadow: var(--shadow4);
+  grid-column: 2 / -1;
+  color: var(--colorNeutralForeground2);
+}
+
+.modul-platzhalter h1 {
+  margin: 0 0 8px;
+  font-weight: 300;
+}
+
+.tastenhilfe {
+  width: 100%;
+  padding: 12px 16px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.tastenhilfe td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.tastenhilfe kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--colorNeutralBackground3);
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.fui-FluentProvider.schema:not([data-portal-node]) {
+  height: 100%;
+}
+
+/* Bei kleinen Schaltflächen sitzt der Buchstabe wie in Office links unten am
+   Symbol — mittig unter der Beschriftung überdeckte er die Zeile darunter. */
+.mb-klein .keytip,
+.mb-einfach .keytip {
+  left: 12px;
+  bottom: auto;
+  top: 60%;
+  transform: translate(-50%, 0);
+}
+
+.titelleiste.mac {
+  padding-left: 80px;
+}
+
+/* ── Eigene Fenster (Lesen, Verfassen) ───────────────────────── */
+
+.eigenes-fenster {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--flaeche);
+}
+
+/* Unter macOS stehen die Ampelknöpfe des Systems links in der Leiste. */
+.fenster-titel.mac {
+  padding-left: 80px;
+}
+
+.eigenes-fenster .fenster-titel {
+  height: 32px;
+}
+
+.nf-laedt {
+  margin: 80px auto;
+}

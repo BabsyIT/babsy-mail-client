@@ -1,0 +1,738 @@
+import {
+  FluentProvider,
+  Toast,
+  Toaster,
+  ToastTitle,
+  useId,
+  useToastController,
+} from '@fluentui/react-components'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Backstage } from './components/Backstage.tsx'
+import { Fenster } from './components/Fenster.tsx'
+import { Lesebereich } from './components/Lesebereich.tsx'
+import { Mailliste, type Filter } from './components/Mailliste.tsx'
+import { Menueband, type KeytipStufe, type Reiter } from './components/Menueband.tsx'
+import { hauptReiter, type Lesebereich as LesebereichLage, type Sortierung } from './components/menuebandInhalt.tsx'
+import { Navigationsleiste, type Modul } from './components/Navigationsleiste.tsx'
+import { Ordnerbereich, type Auswahl } from './components/Ordnerbereich.tsx'
+import { Statusleiste } from './components/Statusleiste.tsx'
+import { Titelleiste } from './components/Titelleiste.tsx'
+import { Anmeldung } from './components/Anmeldung.tsx'
+import { Verfassen, type OffenerEntwurf } from './components/Verfassen.tsx'
+import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
+import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.ts'
+import type { Anlage, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
+import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
+import { istMac, useGemerkt, useSchema } from './lib/einstellungen.ts'
+import { aufAenderung, oeffneFenster } from './lib/fenster.ts'
+import { verfassenImFenster } from './Nebenfenster.tsx'
+import type { Farbschema } from './theme.ts'
+
+function istEingabe(el: EventTarget | null) {
+  const e = el as HTMLElement | null
+  return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.isContentEditable)
+}
+
+export function App() {
+  const toasterId = useId('hinweise')
+  const { dispatchToast } = useToastController(toasterId)
+  const hinweis = useCallback(
+    (text: string) =>
+      dispatchToast(
+        <Toast>
+          <ToastTitle>{text}</ToastTitle>
+        </Toast>,
+        { intent: 'info', timeout: 3500 },
+      ),
+    [dispatchToast],
+  )
+
+  // ── Anmeldung ────────────────────────────────────────────────
+  // Im Desktopprogramm kommen die Daten aus dem Cockpit, im Browser aus den
+  // Beispielen. `undefined` heisst: Wir wissen noch nicht, ob eine Sitzung da ist.
+  const desktop = inTauri()
+  const [angemeldet, setAngemeldet] = useState<SitzungInfo | null | undefined>(desktop ? undefined : null)
+  const [abgelaufen, setAbgelaufen] = useState<string | undefined>()
+  const quelle: MailQuelle = useMemo(
+    () =>
+      desktop
+        ? new CockpitQuelle(() => {
+            setAngemeldet(null)
+            setAbgelaufen('Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich neu an.')
+          })
+        : new Beispielquelle(),
+    [desktop],
+  )
+  const bereit = !desktop || !!angemeldet
+
+  useEffect(() => {
+    if (desktop) sitzung.laden().then(setAngemeldet, () => setAngemeldet(null))
+  }, [desktop])
+
+  /** Fehler aus dem Cockpit als Hinweis zeigen statt still zu schlucken. */
+  const versuche = useCallback(
+    async (f: () => Promise<unknown>) => {
+      try {
+        await f()
+      } catch (e) {
+        if (!(e instanceof Abgemeldet)) hinweis(e instanceof Error ? e.message : String(e))
+      }
+    },
+    [hinweis],
+  )
+
+  // ── Einstellungen ────────────────────────────────────────────
+  const [farbschema, setFarbschema] = useGemerkt<Farbschema>('farbschema', 'bunt')
+  const [menuebandLayout, setMenuebandLayout] = useGemerkt<'klassisch' | 'vereinfacht'>('menueband', 'klassisch')
+  const [lesebereich, setLesebereich] = useGemerkt<LesebereichLage>('lesebereich', 'rechts')
+  const [ordnerbereichZu, setOrdnerbereichZu] = useGemerkt('ordnerbereichZu', false)
+  const [zoom, setZoom] = useGemerkt('zoom', 100)
+  const [favoriten, setFavoriten] = useGemerkt<string[]>(
+    desktop ? 'favoriten.cockpit' : 'favoriten',
+    desktop ? [] : ['max.muster@babsy.ch::inbox', 'max.muster@babsy.ch::sentitems', 'administration@babsy.ch::inbox'],
+  )
+  const [zugeklappt, setZugeklappt] = useGemerkt<string[]>('zugeklappt', desktop ? [] : ['hr@babsy.ch', 'it@babsy.ch'])
+
+  const { schema, dunkel, theme } = useSchema(farbschema)
+
+  // ── Daten ────────────────────────────────────────────────────
+  const [postfaecher, setPostfaecher] = useState<Mailbox[]>([])
+  const [ordnerJe, setOrdnerJe] = useState<Record<string, MailFolder[]>>({})
+  const [auswahl, setAuswahl] = useState<Auswahl>(
+    desktop ? { mailbox: '', ordnerId: '' } : { mailbox: 'max.muster@babsy.ch', ordnerId: 'max.muster@babsy.ch::inbox' },
+  )
+  const [nachrichten, setNachrichten] = useState<MessageSummary[]>([])
+  const [weitere, setWeitere] = useState(false)
+  const [bilderFuer, setBilderFuer] = useState<string | null>(null)
+  const [ausgewaehlt, setAusgewaehlt] = useState<string | null>(null)
+  const [detail, setDetail] = useState<MessageDetail | null>(null)
+  const [laedt, setLaedt] = useState(false)
+  const [suche, setSuche] = useState('')
+  // Jede Suche ist eine Anfrage an Graph — erst suchen, wenn das Tippen ruht.
+  const [gesucht, setGesucht] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setGesucht(suche.trim()), suche ? 400 : 0)
+    return () => clearTimeout(t)
+  }, [suche])
+  const [filter, setFilter] = useState<Filter>('alle')
+  const [sortierung, setSortierung] = useState<Sortierung>('datum')
+  const [absteigend, setAbsteigend] = useState(true)
+  const [stand, setStand] = useState(0)
+  const [status, setStatus] = useState('Alle Ordner sind auf dem neuesten Stand.')
+  const [jetzt, setJetzt] = useState(() => new Date())
+  const [rueckgaengig, setRueckgaengig] = useState<{ mailbox: string; id: string; ordnerId: string } | null>(null)
+
+  // ── Oberfläche ───────────────────────────────────────────────
+  const [modul, setModul] = useState<Modul>('mail')
+  const [reiter, setReiter] = useState('start')
+  const [backstage, setBackstage] = useState(false)
+  const [entwurf, setEntwurf] = useState<OffenerEntwurf | null>(null)
+  const [geoeffnet, setGeoeffnet] = useState<MessageDetail | null>(null)
+  const [tastenhilfe, setTastenhilfe] = useState(false)
+  const [keytips, setKeytips] = useState<KeytipStufe>(null)
+  const sucheRef = useRef<HTMLInputElement>(null)
+
+  const neuLaden = useCallback(() => setStand((s) => s + 1), [])
+
+  useEffect(() => {
+    const t = setInterval(() => setJetzt(new Date()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+
+  // Wie Outlook im Hintergrund: alle zwei Minuten nachsehen.
+  useEffect(() => {
+    if (!desktop || !bereit) return
+    const t = setInterval(() => setStand((s) => s + 1), 120_000)
+    return () => clearInterval(t)
+  }, [desktop, bereit])
+
+  useEffect(() => {
+    if (!bereit) return
+    let aktiv = true
+    ;(async () => {
+      const boxen = await quelle.postfaecher()
+      // Ein Postfach, das gerade nicht antwortet, soll die anderen nicht verstecken.
+      const je = Object.fromEntries(
+        await Promise.all(boxen.map(async (b) => [b.address, await quelle.ordner(b.address).catch(() => [])] as const)),
+      )
+      if (!aktiv) return
+      setPostfaecher(boxen)
+      setOrdnerJe(je)
+      // Beim ersten Laden (oder wenn das gewählte Postfach weg ist): Posteingang des eigenen Postfachs.
+      setAuswahl((a) => {
+        if (boxen.some((b) => b.address === a.mailbox)) return a
+        const box = boxen.find((b) => b.eigenes) ?? boxen[0]
+        const eingang = box && je[box.address]?.find((o: MailFolder) => o.isInbox)
+        return box && eingang ? { mailbox: box.address, ordnerId: eingang.id } : a
+      })
+    })().catch((e) => !(e instanceof Abgemeldet) && hinweis(e instanceof Error ? e.message : String(e)))
+    return () => {
+      aktiv = false
+    }
+  }, [stand, bereit, quelle, hinweis])
+
+  // Beim Aktualisieren so viele Nachrichten holen, wie schon zu sehen sind —
+  // sonst verschwänden nachgeladene ältere wieder.
+  const geladen = useRef(0)
+  const letzteListe = useRef('')
+  useEffect(() => {
+    if (!bereit || !auswahl.mailbox) return
+    const schluessel = `${auswahl.mailbox}|${auswahl.ordnerId}|${gesucht}`
+    if (schluessel !== letzteListe.current) geladen.current = 0
+    letzteListe.current = schluessel
+    let aktiv = true
+    quelle
+      .nachrichten(auswahl.mailbox, auswahl.ordnerId, { suche: gesucht, top: Math.min(100, Math.max(25, geladen.current)) })
+      .then((s) => {
+        if (!aktiv) return
+        setNachrichten(s.nachrichten)
+        setWeitere(s.weitere)
+        geladen.current = s.nachrichten.length
+      })
+      .catch((e) => aktiv && !(e instanceof Abgemeldet) && hinweis(e instanceof Error ? e.message : String(e)))
+    return () => {
+      aktiv = false
+    }
+  }, [auswahl, gesucht, stand, bereit, quelle, hinweis])
+
+  const weitereLaden = () =>
+    versuche(async () => {
+      const s = await quelle.nachrichten(auswahl.mailbox, auswahl.ordnerId, { suche: gesucht, skip: nachrichten.length })
+      setNachrichten((l) => [...l, ...s.nachrichten.filter((n) => !l.some((x) => x.id === n.id))])
+      setWeitere(s.weitere)
+      geladen.current = nachrichten.length + s.nachrichten.length
+    })
+
+  // Nicht bei jedem Aktualisieren neu laden: Der Text bliebe gleich, flackerte aber.
+  useEffect(() => {
+    if (!ausgewaehlt || !bereit) return setDetail(null)
+    let aktiv = true
+    setLaedt(true)
+    quelle
+      .nachricht(auswahl.mailbox, ausgewaehlt, { bilder: bilderFuer === ausgewaehlt })
+      .then((n) => aktiv && setDetail(n))
+      .catch(() => aktiv && setDetail(null))
+      .finally(() => aktiv && setLaedt(false))
+    return () => {
+      aktiv = false
+    }
+  }, [ausgewaehlt, auswahl.mailbox, bilderFuer, bereit, quelle])
+
+  const ordnerListe = ordnerJe[auswahl.mailbox] ?? []
+  const aktuellerOrdner = ordnerListe.find((o) => o.id === auswahl.ordnerId)
+  const aktuelleBox = postfaecher.find((b) => b.address === auswahl.mailbox)
+  const eigenes = postfaecher.find((b) => b.eigenes) ?? postfaecher[0]
+  const posteingangUngelesen = (ordnerJe[eigenes?.address ?? ''] ?? []).find((o) => o.isInbox)?.unreadItemCount ?? 0
+  const gewaehlteZusammenfassung = nachrichten.find((n) => n.id === ausgewaehlt) ?? null
+
+  // ── Handlungen ───────────────────────────────────────────────
+  const waehleOrdner = (a: Auswahl) => {
+    setAuswahl(a)
+    setAusgewaehlt(null)
+    setSuche('')
+  }
+
+  const waehleNachricht = async (id: string) => {
+    setAusgewaehlt(id)
+    const n = nachrichten.find((x) => x.id === id)
+    // Outlook markiert beim Anzeigen im Lesebereich als gelesen.
+    if (n && !n.isRead) {
+      setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, isRead: true } : x)))
+      await versuche(() => quelle.alsGelesen(auswahl.mailbox, id, true))
+      neuLaden()
+    }
+  }
+
+  const naechsteNach = (id: string) => {
+    const i = nachrichten.findIndex((n) => n.id === id)
+    return nachrichten[i + 1]?.id ?? nachrichten[i - 1]?.id ?? null
+  }
+
+  const verschiebe = async (id: string, zielId: string, meldung: string) => {
+    const herkunft = auswahl.ordnerId
+    if (herkunft === zielId) return
+    const neueId = await quelle.verschieben(auswahl.mailbox, id, zielId)
+    setRueckgaengig({ mailbox: auswahl.mailbox, id: neueId, ordnerId: herkunft })
+    if (id === ausgewaehlt) setAusgewaehlt(naechsteNach(id))
+    setNachrichten((l) => l.filter((n) => n.id !== id))
+    setStatus(meldung)
+    neuLaden()
+  }
+
+  const loesche = async (id = ausgewaehlt) => {
+    if (!id) return
+    const papierkorb = ordnerListe.find((o) => o.wellKnown === 'deleteditems')
+    if (auswahl.ordnerId === papierkorb?.id) {
+      // Das Cockpit kennt kein endgültiges Löschen; im Modell geht es.
+      if (desktop) return hinweis('Endgültig löschen kommt in einer späteren Etappe.')
+      if (!window.confirm('Das Element wird endgültig gelöscht. Fortfahren?')) return
+      await quelle.loeschen(auswahl.mailbox, id)
+      setAusgewaehlt(naechsteNach(id))
+      neuLaden()
+      return
+    }
+    await versuche(async () => {
+      // Über «Verschieben», damit Strg+Z es zurückholen kann. Ältere Cockpits
+      // kennen das noch nicht — dann wenigstens löschen, ohne Rückgängig.
+      if (papierkorb) {
+        try {
+          return await verschiebe(id, papierkorb.id, '1 Element gelöscht.')
+        } catch (e) {
+          if (e instanceof Abgemeldet) throw e
+        }
+      }
+      await quelle.loeschen(auswahl.mailbox, id)
+      if (id === ausgewaehlt) setAusgewaehlt(naechsteNach(id))
+      setNachrichten((l) => l.filter((n) => n.id !== id))
+      setStatus('1 Element gelöscht.')
+      neuLaden()
+    })
+  }
+
+  const archiviere = async () => {
+    const archiv = ordnerListe.find((o) => o.wellKnown === 'archive')
+    if (ausgewaehlt && archiv) await versuche(() => verschiebe(ausgewaehlt, archiv.id, '1 Element archiviert.'))
+  }
+
+  const setzeGelesen = async (id: string, gelesen: boolean) => {
+    setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, isRead: gelesen } : x)))
+    await versuche(() => quelle.alsGelesen(auswahl.mailbox, id, gelesen))
+    neuLaden()
+  }
+
+  const kennzeichne = async (id: string, f: Kennzeichnung) => {
+    setNachrichten((l) => l.map((x) => (x.id === id ? { ...x, flag: f } : x)))
+    await versuche(() => quelle.kennzeichnen(auswahl.mailbox, id, f))
+    neuLaden()
+  }
+
+  const machRueckgaengig = async () => {
+    if (!rueckgaengig) return
+    await versuche(async () => {
+      await quelle.verschieben(rueckgaengig.mailbox, rueckgaengig.id, rueckgaengig.ordnerId)
+      setRueckgaengig(null)
+      setStatus('Rückgängig gemacht.')
+      neuLaden()
+    })
+  }
+
+  const sendenEmpfangen = () => {
+    setStatus('Senden/Empfangen …')
+    neuLaden()
+    setTimeout(() => setStatus('Alle Ordner sind auf dem neuesten Stand.'), 700)
+  }
+
+  /** Von welchem Postfach aus geantwortet wird: dem, in dem die Mail liegt — sofern man dort senden darf. */
+  const absenderFuer = () => (aktuelleBox?.canSendAs ? aktuelleBox.address : (eigenes?.address ?? ''))
+
+  // Im Desktopprogramm öffnen Lesen und Verfassen eigene Fenster wie in
+  // Outlook — beliebig viele nebeneinander. Im Modell (Browser) bleibt es
+  // beim Fenster im Fenster.
+  const verfassen = (mailbox: string, art: EntwurfArt, bezugId?: string) => {
+    if (!desktop && entwurf) return hinweis('Es ist bereits eine Nachricht in Bearbeitung.')
+    return versuche(async () => {
+      setStatus('Entwurf wird angelegt …')
+      if (desktop) await verfassenImFenster(quelle, mailbox, art, bezugId)
+      else setEntwurf({ mailbox, id: await quelle.entwurfAnlegen(mailbox, art, bezugId), art })
+      setStatus('Bereit.')
+    })
+  }
+
+  const neueMail = () => verfassen(absenderFuer(), 'new')
+
+  /** Antworten aus dem Postfach, in dem die Nachricht liegt — sonst zerfiele der Strang. */
+  const antworte = (art: 'antworten' | 'allen' | 'weiterleiten', n = detail) => {
+    if (!n) return
+    return verfassen(auswahl.mailbox, art === 'antworten' ? 'reply' : art === 'allen' ? 'replyAll' : 'forward', n.id)
+  }
+
+  const gesendet = (von: string) => {
+    setEntwurf(null)
+    setStatus(`Gesendet von ${von}.`)
+    hinweis(`Nachricht gesendet (von ${von}).`)
+    neuLaden()
+  }
+
+  const entwurfZu = (gespeichert: boolean) => {
+    setEntwurf(null)
+    if (gespeichert) hinweis('Der Entwurf liegt im Ordner «Entwürfe».')
+    neuLaden()
+  }
+
+  const anlage = (nachrichtId: string) => (a: Anlage, speichern: boolean) =>
+    versuche(async () => {
+      setStatus(speichern ? `«${a.name}» wird gespeichert …` : `«${a.name}» wird geöffnet …`)
+      await quelle.anlageOeffnen(auswahl.mailbox, nachrichtId, a, speichern)
+      setStatus('Bereit.')
+    })
+
+  const abmelden = () =>
+    versuche(async () => {
+      await sitzung.abmelden()
+      setBackstage(false)
+      setAbgelaufen(undefined)
+      setAngemeldet(null)
+      setPostfaecher([])
+      setOrdnerJe({})
+      setNachrichten([])
+      setAusgewaehlt(null)
+    })
+
+  const alleAlsGelesen = (a: Auswahl) =>
+    versuche(async () => {
+      const { nachrichten: liste } = await quelle.nachrichten(a.mailbox, a.ordnerId, { top: 100 })
+      await Promise.all(liste.filter((n) => !n.isRead).map((n) => quelle.alsGelesen(a.mailbox, n.id, true)))
+      neuLaden()
+    })
+
+  const favoritUmschalten = (id: string) =>
+    setFavoriten((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]))
+
+  const klappen = (id: string) => setZugeklappt((z) => (z.includes(id) ? z.filter((x) => x !== id) : [...z, id]))
+
+  const oeffnen = (id: string) =>
+    versuche(async () =>
+      desktop ? oeffneFenster('lesen', { mailbox: auswahl.mailbox, id }) : setGeoeffnet(await quelle.nachricht(auswahl.mailbox, id)),
+    )
+
+  // Was Lese- und Verfassen-Fenster ändern, zeigt das Hauptfenster gleich an.
+  useEffect(() => {
+    let ab: (() => void) | undefined
+    let aktiv = true
+    aufAenderung((a) => {
+      if (a.hinweis) {
+        hinweis(a.hinweis)
+        setStatus(a.hinweis)
+      }
+      neuLaden()
+    }).then((f) => (aktiv ? (ab = f) : f()))
+    return () => {
+      aktiv = false
+      ab?.()
+    }
+  }, [hinweis, neuLaden])
+
+  const nichtImModell = (was: string) => hinweis(`${was}: kommt in einer späteren Etappe.`)
+
+  const reiterListe: Reiter[] = hauptReiter({
+    hatAuswahl: !!ausgewaehlt,
+    istGelesen: gewaehlteZusammenfassung?.isRead ?? true,
+    flag: gewaehlteZusammenfassung?.flag ?? 'notFlagged',
+    lesebereich,
+    ordnerbereichZu,
+    sortierung,
+    absteigend,
+    istFavorit: favoriten.includes(auswahl.ordnerId),
+    zielordner: ordnerListe.filter((o) => o.id !== auswahl.ordnerId),
+    neueMail,
+    antworten: () => antworte('antworten'),
+    allenAntworten: () => antworte('allen'),
+    weiterleiten: () => antworte('weiterleiten'),
+    loeschen: () => loesche(),
+    archivieren: archiviere,
+    gelesenUmschalten: () => gewaehlteZusammenfassung && setzeGelesen(gewaehlteZusammenfassung.id, !gewaehlteZusammenfassung.isRead),
+    kennzeichnen: (f) => ausgewaehlt && kennzeichne(ausgewaehlt, f),
+    verschieben: (ziel) => ausgewaehlt && versuche(() => verschiebe(ausgewaehlt, ziel, '1 Element verschoben.')),
+    sendenEmpfangen,
+    sucheFokussieren: () => sucheRef.current?.focus(),
+    setLesebereich,
+    ordnerbereichUmschalten: () => setOrdnerbereichZu((z) => !z),
+    setSortierung,
+    sortierungUmkehren: () => setAbsteigend((a) => !a),
+    alleAlsGelesen: () => alleAlsGelesen(auswahl),
+    favoritUmschalten: () => favoritUmschalten(auswahl.ordnerId),
+    tastenkombinationen: () => setTastenhilfe(true),
+    nichtImModell,
+  })
+
+  // ── Tastatur ─────────────────────────────────────────────────
+  // Die Handler ändern sich mit jedem Rendern; über eine Referenz bleibt der
+  // Listener einmal angemeldet und ruft trotzdem immer die aktuellen auf.
+  const tasten = useRef<(e: KeyboardEvent) => void>(() => {})
+  const nurAlt = useRef(false)
+  tasten.current = (e: KeyboardEvent) => {
+    if (backstage || entwurf || geoeffnet) return
+    const strg = istMac ? e.metaKey : e.ctrlKey
+    const taste = e.key.length === 1 ? e.key.toUpperCase() : e.key
+
+    // KeyTips: Alt allein zeigt die Buchstaben, ein Buchstabe wählt.
+    if (keytips) {
+      e.preventDefault()
+      if (taste === 'Escape') return setKeytips(keytips === 'reiter' ? null : 'reiter')
+      if (keytips === 'reiter') {
+        if (taste === 'D') return setKeytips(null), setBackstage(true)
+        const r = reiterListe.find((x) => x.keytip === taste)
+        if (r) return setReiter(r.id), setKeytips({ reiter: r.id })
+        return setKeytips(null)
+      }
+      const r = reiterListe.find((x) => x.id === keytips.reiter)
+      const b = r?.gruppen.flatMap((g) => g.befehle).find((x) => x.keytip === taste)
+      setKeytips(null)
+      if (b && !b.deaktiviert) {
+        if (b.aktion) b.aktion()
+        else document.querySelector<HTMLButtonElement>(`[data-befehl="${b.id}"]`)?.click()
+      }
+      return
+    }
+    if (e.key === 'Alt') {
+      nurAlt.current = true
+      return
+    }
+    nurAlt.current = false
+
+    if (taste === 'F9') return e.preventDefault(), sendenEmpfangen()
+    if (strg && taste === 'E') return e.preventDefault(), sucheRef.current?.focus()
+    if (strg && !e.shiftKey && taste === 'N') return e.preventDefault(), neueMail()
+    if (strg && ['1', '2', '3', '4'].includes(taste)) {
+      e.preventDefault()
+      return setModul((['mail', 'kalender', 'personen', 'aufgaben'] as Modul[])[Number(taste) - 1])
+    }
+    if (istEingabe(e.target)) return
+
+    if (strg && e.shiftKey && taste === 'R') return e.preventDefault(), antworte('allen')
+    if (strg && taste === 'R') return e.preventDefault(), antworte('antworten')
+    if (strg && taste === 'F') return e.preventDefault(), antworte('weiterleiten')
+    if (strg && taste === 'Q' && ausgewaehlt) return e.preventDefault(), setzeGelesen(ausgewaehlt, true)
+    if (strg && taste === 'U' && ausgewaehlt) return e.preventDefault(), setzeGelesen(ausgewaehlt, false)
+    if (strg && taste === 'Z') return e.preventDefault(), machRueckgaengig()
+    if (taste === 'Delete') return e.preventDefault(), loesche()
+    if (taste === 'Backspace') return e.preventDefault(), archiviere()
+    if (taste === 'Insert' && ausgewaehlt) {
+      e.preventDefault()
+      return kennzeichne(ausgewaehlt, gewaehlteZusammenfassung?.flag === 'flagged' ? 'notFlagged' : 'flagged')
+    }
+    if (taste === 'Enter' && ausgewaehlt) return e.preventDefault(), oeffnen(ausgewaehlt)
+    if (taste === 'ArrowDown' || taste === 'ArrowUp') {
+      e.preventDefault()
+      // Reihenfolge wie angezeigt, nicht wie geliefert — die Liste gruppiert und sortiert um.
+      const ids = [...document.querySelectorAll<HTMLElement>('.ml-eintrag')].map((el) => el.dataset.nachricht!)
+      const i = ausgewaehlt ? ids.indexOf(ausgewaehlt) : -1
+      const neu = ids[taste === 'ArrowDown' ? Math.min(ids.length - 1, i + 1) : Math.max(0, i - 1)]
+      if (neu) {
+        waehleNachricht(neu)
+        document.querySelector(`[data-nachricht="${neu}"]`)?.scrollIntoView({ block: 'nearest' })
+      }
+    }
+  }
+
+  useEffect(() => {
+    const runter = (e: KeyboardEvent) => tasten.current(e)
+    const hoch = (e: KeyboardEvent) => {
+      if (e.key === 'Alt' && nurAlt.current) {
+        e.preventDefault()
+        nurAlt.current = false
+        setKeytips((k) => (k ? null : 'reiter'))
+      }
+    }
+    const klick = () => setKeytips(null)
+    window.addEventListener('keydown', runter)
+    window.addEventListener('keyup', hoch)
+    window.addEventListener('mousedown', klick)
+    return () => {
+      window.removeEventListener('keydown', runter)
+      window.removeEventListener('keyup', hoch)
+      window.removeEventListener('mousedown', klick)
+    }
+  }, [])
+
+  // ── Darstellung ──────────────────────────────────────────────
+  const titel = aktuellerOrdner
+    ? `${aktuellerOrdner.displayName} – ${aktuelleBox?.eigenes ? aktuelleBox.address : (aktuelleBox?.name ?? '')} – Babsy Mail`
+    : 'Babsy Mail'
+
+  useEffect(() => {
+    document.title = titel
+  }, [titel])
+
+  if (desktop && !angemeldet) {
+    return (
+      <FluentProvider theme={theme} className={`schema schema-${schema}`}>
+        {angemeldet === null && (
+          <Anmeldung
+            hinweis={abgelaufen}
+            fensterknoepfe={!istMac}
+            onAngemeldet={(s) => {
+              setAbgelaufen(undefined)
+              setAngemeldet(s)
+              neuLaden()
+            }}
+          />
+        )}
+      </FluentProvider>
+    )
+  }
+
+  return (
+    // Das Farbschema sitzt am Provider, das Layout in einem eigenen Element:
+    // Fluent gibt die Klassen des Providers an Menüs und Hinweise weiter, die
+    // es ausserhalb rendert. Stünde dort «app», legte sich jedes offene Menü
+    // als unsichtbares Raster über das ganze Fenster.
+    <FluentProvider theme={theme} className={`schema schema-${schema}`}>
+      <Toaster toasterId={toasterId} position="bottom-end" />
+      <div className="app">
+      <Titelleiste
+        titel={titel}
+        suche={suche}
+        onSuche={setSuche}
+        sucheRef={sucheRef}
+        onSendenEmpfangen={sendenEmpfangen}
+        onRueckgaengig={machRueckgaengig}
+        rueckgaengigMoeglich={!!rueckgaengig}
+        fensterknoepfe={!istMac}
+      />
+      <Menueband
+        reiter={reiterListe}
+        aktiv={reiter}
+        onReiter={setReiter}
+        datei={{ label: 'Datei', keytip: 'D', aktion: () => setBackstage(true) }}
+        layout={menuebandLayout}
+        onLayout={setMenuebandLayout}
+        keytips={keytips}
+      />
+      <div className={`hauptbereich lesebereich-${lesebereich}`}>
+        <Navigationsleiste modul={modul} onModul={setModul} ungelesen={posteingangUngelesen} />
+        {modul === 'mail' ? (
+          <>
+            <Ordnerbereich
+              postfaecher={postfaecher}
+              ordnerJe={ordnerJe}
+              auswahl={auswahl}
+              onWaehle={waehleOrdner}
+              favoriten={favoriten}
+              zugeklappt={new Set(zugeklappt)}
+              onKlappen={klappen}
+              onAblegen={(id, ziel) => versuche(() => verschiebe(id, ziel.ordnerId, '1 Element verschoben.'))}
+              onAlleGelesen={alleAlsGelesen}
+              onFavorit={favoritUmschalten}
+              minimiert={ordnerbereichZu}
+              onMinimieren={() => setOrdnerbereichZu((z) => !z)}
+            />
+            <div className="liste-und-lesen">
+              <Mailliste
+                mailbox={auswahl.mailbox}
+                ordnerName={aktuellerOrdner?.displayName ?? ''}
+                nachrichten={nachrichten}
+                jetzt={jetzt}
+                ausgewaehlt={ausgewaehlt}
+                onWaehle={waehleNachricht}
+                onOeffnen={oeffnen}
+                onLoeschen={loesche}
+                onGelesen={setzeGelesen}
+                onKennzeichnen={kennzeichne}
+                filter={filter}
+                onFilter={setFilter}
+                sortierung={sortierung}
+                absteigend={absteigend}
+                onSortierung={setSortierung}
+                onUmkehren={() => setAbsteigend((a) => !a)}
+                suche={suche}
+                onWeitere={weitere ? weitereLaden : undefined}
+              />
+              {lesebereich !== 'aus' && (
+                <Lesebereich
+                  nachricht={detail}
+                  laedt={laedt}
+                  dunkel={dunkel}
+                  zoom={zoom}
+                  onAntworten={() => antworte('antworten')}
+                  onAllenAntworten={() => antworte('allen')}
+                  onWeiterleiten={() => antworte('weiterleiten')}
+                  onLoeschen={() => loesche()}
+                  onAnlage={anlage(detail?.id ?? '')}
+                  onBilderLaden={() => setBilderFuer(ausgewaehlt)}
+                />
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="modul-platzhalter">
+            <h1>{{ kalender: 'Kalender', personen: 'Personen', aufgaben: 'Aufgaben', mail: '' }[modul]}</h1>
+            <p>
+              Kommt mit Etappe {modul === 'kalender' ? 3 : 4}. Zurück zur E-Mail mit Strg+1.
+            </p>
+          </div>
+        )}
+      </div>
+      <Statusleiste
+        elemente={nachrichten.length}
+        ungelesen={nachrichten.filter((n) => !n.isRead).length}
+        status={status}
+        quelle={angemeldet ? SERVER[angemeldet.server].host : 'Beispieldaten (Modell)'}
+        lesebereich={lesebereich}
+        onLesebereich={setLesebereich}
+        zoom={zoom}
+        onZoom={setZoom}
+      />
+      {backstage && eigenes && (
+        <Backstage
+          angemeldetAls={{ name: eigenes.name, address: angemeldet?.email ?? eigenes.address }}
+          verbunden={angemeldet ? SERVER[angemeldet.server].host : undefined}
+          onAbmelden={desktop ? abmelden : undefined}
+          farbschema={farbschema}
+          onFarbschema={setFarbschema}
+          onZurueck={() => setBackstage(false)}
+          onHinweis={hinweis}
+        />
+      )}
+      {geoeffnet && (
+        <Fenster titel={`${geoeffnet.subject} – Nachricht (HTML)`} onSchliessen={() => setGeoeffnet(null)} breite={820} hoehe={600}>
+          <Lesebereich
+            nachricht={geoeffnet}
+            laedt={false}
+            dunkel={dunkel}
+            zoom={zoom}
+            imFenster
+            onAntworten={() => (antworte('antworten', geoeffnet), setGeoeffnet(null))}
+            onAllenAntworten={() => (antworte('allen', geoeffnet), setGeoeffnet(null))}
+            onWeiterleiten={() => (antworte('weiterleiten', geoeffnet), setGeoeffnet(null))}
+            onLoeschen={() => (loesche(geoeffnet.id), setGeoeffnet(null))}
+            onAnlage={anlage(geoeffnet.id)}
+          />
+        </Fenster>
+      )}
+      {entwurf && (
+        <Verfassen
+          quelle={quelle}
+          postfaecher={postfaecher}
+          entwurf={entwurf}
+          onGesendet={gesendet}
+          onSchliessen={entwurfZu}
+          onHinweis={hinweis}
+        />
+      )}
+      {tastenhilfe && (
+        <Fenster titel="Tastenkombinationen" onSchliessen={() => setTastenhilfe(false)} breite={520} hoehe={520}>
+          <table className="tastenhilfe">
+            <tbody>
+              {[
+                ['Strg+N', 'Neue E-Mail'],
+                ['Strg+R', 'Antworten'],
+                ['Strg+Umschalt+R', 'Allen antworten'],
+                ['Strg+F', 'Weiterleiten'],
+                ['Strg+Q / Strg+U', 'Als gelesen / ungelesen markieren'],
+                ['Entf', 'Löschen'],
+                ['Rücktaste', 'Archivieren'],
+                ['Einfg', 'Zur Nachverfolgung kennzeichnen'],
+                ['Eingabe', 'Im eigenen Fenster öffnen'],
+                ['Strg+E', 'Suchen'],
+                ['F9', 'Alle Ordner senden/empfangen'],
+                ['Strg+Z', 'Rückgängig'],
+                ['Strg+1 … 4', 'E-Mail, Kalender, Personen, Aufgaben'],
+                ['Alt', 'Zugriffstasten im Menüband einblenden'],
+                ['Strg+Eingabe / Alt+S', 'Senden (im Verfassen-Fenster)'],
+              ].map(([k, w]) => (
+                <tr key={k}>
+                  <td>
+                    <kbd>{istMac ? k.replaceAll('Strg', '⌘') : k}</kbd>
+                  </td>
+                  <td>{w}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Fenster>
+      )}
+      </div>
+    </FluentProvider>
+  )
+}

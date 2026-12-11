@@ -1,0 +1,138 @@
+import { Avatar } from '@fluentui/react-components'
+import {
+  ArrowLeft24Regular,
+  DocumentText24Regular,
+  Info24Regular,
+  MailClock24Regular,
+  Print24Regular,
+  Settings24Regular,
+  SignOut24Regular,
+} from '@fluentui/react-icons'
+import { useState } from 'react'
+import type { Farbschema } from '../theme.ts'
+
+type Seite = 'info' | 'drucken' | 'optionen'
+
+interface Props {
+  angemeldetAls: { name: string; address: string }
+  /** Welches Cockpit — fehlt im Modell. */
+  verbunden?: string
+  onAbmelden?: () => void
+  farbschema: Farbschema
+  onFarbschema: (f: Farbschema) => void
+  onZurueck: () => void
+  onHinweis: (t: string) => void
+}
+
+/**
+ * «Datei» öffnet wie in Office die Backstage-Ansicht über dem ganzen Fenster.
+ * Die Kontoeinrichtung fehlt mit Absicht: Angemeldet wird über das Cockpit,
+ * welche Postfächer jemand sieht, regelt das Cockpit.
+ */
+export function Backstage({ angemeldetAls, verbunden, onAbmelden, farbschema, onFarbschema, onZurueck, onHinweis }: Props) {
+  const [seite, setSeite] = useState<Seite>('info')
+  return (
+    <div className="backstage" role="dialog" aria-label="Datei" onKeyDown={(e) => e.key === 'Escape' && onZurueck()}>
+      <nav className="bs-leiste">
+        <button type="button" className="bs-zurueck" onClick={onZurueck} aria-label="Zurück" autoFocus>
+          <ArrowLeft24Regular />
+        </button>
+        {(
+          [
+            ['info', 'Informationen', <Info24Regular key="i" />],
+            ['drucken', 'Drucken', <Print24Regular key="d" />],
+            ['optionen', 'Optionen', <Settings24Regular key="o" />],
+          ] as const
+        ).map(([id, label, icon]) => (
+          <button key={id} type="button" className={`bs-eintrag ${seite === id ? 'aktiv' : ''}`} onClick={() => setSeite(id)}>
+            {icon}
+            {label}
+          </button>
+        ))}
+        <div className="bs-fuss">
+          <button type="button" className="bs-eintrag" onClick={onZurueck}>
+            Schliessen
+          </button>
+        </div>
+      </nav>
+      <div className="bs-inhalt">
+        {seite === 'info' && (
+          <>
+            <h1>Kontoinformationen</h1>
+            <div className="bs-konto">
+              <Avatar name={angemeldetAls.name} size={48} color="brand" />
+              <div>
+                <div className="bs-konto-name">{angemeldetAls.name}</div>
+                <div className="bs-konto-adresse">{angemeldetAls.address}</div>
+                <div className="bs-konto-hinweis">
+                  Angemeldet über das Babsy Management Cockpit{verbunden ? ` (${verbunden})` : ' (Microsoft 365)'}
+                </div>
+              </div>
+            </div>
+            {onAbmelden && (
+              <div className="bs-kachel">
+                <button type="button" className="bs-kachel-knopf" onClick={onAbmelden}>
+                  <SignOut24Regular />
+                  <span>Abmelden</span>
+                </button>
+                <div>
+                  <h2>Abmelden</h2>
+                  <p>Meldet Babsy Mail auf diesem Gerät ab. Die Cockpit-App auf Ihrem Telefon bleibt angemeldet.</p>
+                </div>
+              </div>
+            )}
+            <div className="bs-kachel">
+              <button type="button" className="bs-kachel-knopf" onClick={() => onHinweis('Automatische Antworten kommen mit Etappe 2.')}>
+                <MailClock24Regular />
+                <span>Automatische Antworten</span>
+              </button>
+              <div>
+                <h2>Automatische Antworten (Abwesend)</h2>
+                <p>Mit automatischen Antworten benachrichtigen Sie andere, dass Sie abwesend sind, im Urlaub sind oder E-Mail-Nachrichten nicht beantworten können.</p>
+              </div>
+            </div>
+            <div className="bs-kachel">
+              <button type="button" className="bs-kachel-knopf" onClick={() => onHinweis('Regeln kommen mit Etappe 2.')}>
+                <DocumentText24Regular />
+                <span>Regeln und Benachrichtigungen verwalten</span>
+              </button>
+              <div>
+                <h2>Regeln und Benachrichtigungen</h2>
+                <p>Verwenden Sie Regeln und Benachrichtigungen, um eingehende E-Mail-Nachrichten zu organisieren und Updates zu erhalten, wenn Elemente hinzugefügt, geändert oder entfernt werden.</p>
+              </div>
+            </div>
+          </>
+        )}
+        {seite === 'drucken' && (
+          <>
+            <h1>Drucken</h1>
+            <p>Drucken kommt mit dem Tauri-Gerüst — dort steht der Druckdialog des Systems zur Verfügung.</p>
+          </>
+        )}
+        {seite === 'optionen' && (
+          <>
+            <h1>Optionen</h1>
+            <h2>Office-Design</h2>
+            <div className="bs-designs" role="radiogroup" aria-label="Office-Design">
+              {(
+                [
+                  ['bunt', 'Bunt'],
+                  ['weiss', 'Weiss'],
+                  ['dunkelgrau', 'Dunkelgrau'],
+                  ['schwarz', 'Schwarz'],
+                  ['system', 'Systemeinstellung verwenden'],
+                ] as [Farbschema, string][]
+              ).map(([f, label]) => (
+                <label key={f} className="bs-design">
+                  <input type="radio" name="design" checked={farbschema === f} onChange={() => onFarbschema(f)} />
+                  <span className={`bs-design-muster ${f}`} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
