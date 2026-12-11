@@ -52,7 +52,7 @@ Wie die Cockpit-App: Microsoft Entra mit PKCE, das Token geht einmal an `POST /a
 
 «Im Browser anmelden» gibt es auch unter Windows. Beide Rückleitungen müssen in der App-Registrierung des Cockpits unter *Authentifizierung → Mobile- und Desktopanwendungen* eingetragen sein: `nativeclient` angehakt, `http://localhost` als eigene Adresse **ohne Port**.
 
-Nicht unter *Web*: Dort muss der Port genau stimmen, und die Anmeldung scheitert mit `AADSTS50011 … redirect URI 'http://localhost:36277' … does not match`. Ausserdem verlangt Entra bei *Web* beim Einlösen des Codes das Client-Geheimnis, das ein Desktopprogramm nicht haben darf. Nur unter *Mobile- und Desktopanwendungen* lässt Entra bei `localhost` jeden Port zu.
+Entra ignoriert bei `localhost` den Port, eine Adresse ohne Port genügt also für alle. Unter *Web* eingetragen verlangte Entra beim Einlösen des Codes das Client-Geheimnis, das ein Desktopprogramm nicht haben darf. Nach einer Änderung der Registrierung kann es einige Minuten dauern, bis sie wirkt; bis dahin meldet Entra `AADSTS50011 … redirect URI … does not match`.
 
 Wer sich zum ersten Mal anmeldet, muss vorher einmal im Cockpit im Browser angemeldet gewesen sein — erst dann hat das Cockpit das Token, mit dem es die Postfächer liest.
 
