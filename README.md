@@ -43,18 +43,16 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 
 Babsy Mail arbeitet nur mit dem produktiven Cockpit (`cockpit.babsy.ch`). Das Testsystem wechselt mit jedem Push auf `dev` und taugt nicht für den Mailalltag; neue Routen müssen darum erst in `main` sein, bevor das Programm sie nutzt.
 
-Wie die Cockpit-App: Microsoft Entra mit PKCE, das Token geht einmal an `POST /api/mobile/auth`, danach arbeitet das Programm mit einer Cockpit-Sitzung (30 Tage). Die liegt im Schlüsselbund des Systems; das Entra-Token wird nicht gespeichert.
+Microsoft Entra mit PKCE unter der produktiven App-Registrierung **«cockpit.babsy.ch»** (`8701ce18-…`). Das Programm holt nur den Anmeldecode und schickt ihn an `POST /api/mobile/code`; das Cockpit löst ihn mit seinem Geheimnis ein, legt bei der ersten Anmeldung Benutzer und Person an und behält das Refresh-Token für die Postfächer. Zurück kommt eine Cockpit-Sitzung (30 Tage), die im Schlüsselbund des Systems liegt. Eine vorherige Anmeldung im Cockpit im Browser ist nicht nötig.
 
 | Weg | Wo | Rückleitung |
 |---|---|---|
 | **Anmelden** (Standard) | eigenes Fenster; unter Windows mit Passkey und Sicherheitsschlüssel (WebView2, Windows Hello), unter macOS und Linux mit Passwort und Authenticator-App | `https://login.microsoftonline.com/common/oauth2/nativeclient` |
 | **Im Browser anmelden** | Standardbrowser, für Passkeys unter macOS und Linux | `http://localhost:<zufälliger Port>` |
 
-Beide Rückleitungen stehen in der App-Registrierung des Cockpits unter *Authentifizierung → Mobile- und Desktopanwendungen*: `nativeclient` angehakt, `http://localhost` ohne Port. Nicht unter *Web*: Dort verlangt Entra beim Einlösen des Codes das Client-Geheimnis, das ein Desktopprogramm nicht haben darf.
+Beide Rückleitungen stehen in der Registrierung «cockpit.babsy.ch» unter *Authentifizierung → **Web***: `https://login.microsoftonline.com/common/oauth2/nativeclient` und `http://localhost` ohne Port. Nicht unter «Mobile- und Desktopanwendungen»: Das Cockpit löst den Code mit dem Client-Geheimnis ein, und Codes für öffentliche Clients lehnt Entra dann ab (AADSTS700025). Das Geheimnis bleibt auf dem Server, das Programm sieht es nie.
 
-**Offen:** Der Browser-Weg scheitert zurzeit mit `AADSTS50011 … redirect URI 'http://localhost:<port>' … does not match`, obwohl `http://localhost` so eingetragen ist und Entra bei `localhost` laut Microsoft den Port nicht vergleicht. Darum ist seit 0.3.0 das Fenster überall der Standard.
-
-Wer sich zum ersten Mal anmeldet, muss vorher einmal im Cockpit im Browser angemeldet gewesen sein — erst dann hat das Cockpit das Token, mit dem es die Postfächer liest.
+Bis 0.3.0 stand im Programm die Client-ID des Test-Cockpits — daher die Meldungen `AADSTS50011 … redirect URI … does not match`.
 
 ## Bauen
 
