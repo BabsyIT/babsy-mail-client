@@ -61,6 +61,12 @@ export interface MailQuelle {
   /** Die Liste ersetzt die bisherigen Kategorien; leer löscht alle. */
   kategorisieren(mailbox: string, id: string, kategorien: string[]): Promise<void>
 
+  /** Neuer Ordner; ohne `parentId` auf oberster Ebene. */
+  ordnerAnlegen(mailbox: string, name: string, parentId: string | null): Promise<void>
+  ordnerUmbenennen(mailbox: string, id: string, name: string): Promise<void>
+  /** Wie Outlook: Der Ordner wandert mit Inhalt in «Gelöschte Elemente». */
+  ordnerLoeschen(mailbox: string, id: string): Promise<void>
+
   entwurfAnlegen(mailbox: string, art: EntwurfArt, bezugId?: string): Promise<string>
   entwurf(mailbox: string, id: string): Promise<EntwurfDaten>
   entwurfSpeichern(mailbox: string, id: string, inhalt: EntwurfInhalt): Promise<void>
@@ -113,6 +119,45 @@ export class Beispielquelle implements MailQuelle {
         unreadItemCount: liste.filter((n) => !n.isRead).length,
       }
     })
+  }
+
+  async ordnerAnlegen(mailbox: string, name: string, parentId: string | null) {
+    const liste = (this.ordnerListe[mailbox] ??= [])
+    const eltern = liste.find((o) => o.id === parentId)
+    if (liste.some((o) => o.parentId === parentId && o.displayName.toLowerCase() === name.toLowerCase())) {
+      throw new Error(`Es gibt schon einen Ordner «${name}».`)
+    }
+    liste.push({
+      id: `${mailbox}::${name}-${Date.now().toString(36)}`,
+      displayName: name,
+      unreadItemCount: 0,
+      totalItemCount: 0,
+      isInbox: false,
+      bearbeitbar: true,
+      parentId,
+      ebene: eltern ? eltern.ebene + 1 : 0,
+      wellKnown: null,
+    })
+  }
+
+  async ordnerUmbenennen(mailbox: string, id: string, name: string) {
+    const o = (this.ordnerListe[mailbox] ?? []).find((x) => x.id === id)
+    if (!o?.bearbeitbar) throw new Error('Standardordner lassen sich nicht umbenennen.')
+    o.displayName = name
+  }
+
+  async ordnerLoeschen(mailbox: string, id: string) {
+    const liste = this.ordnerListe[mailbox] ?? []
+    const o = liste.find((x) => x.id === id)
+    if (!o?.bearbeitbar) throw new Error('Standardordner lassen sich nicht löschen.')
+    const papierkorb = liste.find((x) => x.wellKnown === 'deleteditems')
+    // Mit allen Unterordnern unter «Gelöschte Elemente» hängen, wie Graph.
+    o.parentId = papierkorb?.id ?? null
+    const ebene = (x: MailFolder): number => {
+      const e = liste.find((y) => y.id === x.parentId)
+      return e ? ebene(e) + 1 : 0
+    }
+    for (const x of liste) x.ebene = ebene(x)
   }
 
   async nachrichten(mailbox: string, ordnerId: string, o: Listenabfrage = {}): Promise<Seite> {

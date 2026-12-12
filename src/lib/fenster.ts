@@ -23,17 +23,25 @@ export const fensterAktionen = {
   },
 }
 
-export type Fensterart = 'lesen' | 'verfassen'
+export type Fensterart = 'lesen' | 'verfassen' | 'drucken'
 
-/** Öffnet ein eigenes Systemfenster; die Parameter landen in dessen Adresse. */
-export const oeffneFenster = (art: Fensterart, parameter: Record<string, string>) =>
-  aufruf<void>('fenster_oeffnen', { art, parameter })
+/**
+ * Öffnet ein eigenes Systemfenster; die Parameter landen in dessen Adresse.
+ * Im Modell (Browser) gibt es nur das Druckfenster, als Browserfenster.
+ */
+export const oeffneFenster = async (art: Fensterart, parameter: Record<string, string>) => {
+  if (inTauri()) return aufruf<void>('fenster_oeffnen', { art, parameter })
+  if (art === 'drucken') window.open(`?${new URLSearchParams({ fenster: art, ...parameter })}`, '_blank', 'width=820,height=900')
+}
+
+/** Druckt das eigene Fenster mit dem Druckdialog des Systems. */
+export const druckeFenster = () => (inTauri() ? aufruf<void>('drucken') : Promise.resolve(window.print()))
 
 /** Liest die Parameter, mit denen dieses Fenster geöffnet wurde. */
 export function fensterParameter(): { art: Fensterart | null; werte: URLSearchParams } {
   const werte = new URLSearchParams(window.location.search)
   const art = werte.get('fenster')
-  return { art: art === 'lesen' || art === 'verfassen' ? art : null, werte }
+  return { art: art === 'lesen' || art === 'verfassen' || art === 'drucken' ? art : null, werte }
 }
 
 /**

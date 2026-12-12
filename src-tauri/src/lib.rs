@@ -8,6 +8,7 @@ mod sitzung;
 
 use sitzung::{Sitzung, SitzungInfo};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, State, WebviewWindowBuilder};
@@ -23,6 +24,9 @@ pub struct Zustand {
     ablage: ablage::Ablage,
     /// Zwei Fenster legen gleichzeitig in den Postausgang: nacheinander.
     postausgang_sperre: Mutex<()>,
+    /// «Offline arbeiten»: keine Verbindung zum Cockpit aufnehmen, auch wenn
+    /// eine da wäre. Gilt für alle Fenster.
+    offline_arbeiten: AtomicBool,
 }
 
 #[tauri::command]
@@ -68,6 +72,7 @@ async fn fenster_oeffnen(
     let (breite, hoehe, min_b, min_h) = match art.as_str() {
         "lesen" => (900.0, 720.0, 520.0, 400.0),
         "verfassen" => (980.0, 760.0, 640.0, 480.0),
+        "drucken" => (820.0, 900.0, 600.0, 400.0),
         _ => return Err(format!("Unbekannte Fensterart: {art}")),
     };
     let mut abfrage = url::form_urlencoded::Serializer::new(String::new());
@@ -109,6 +114,19 @@ fn links_nach_aussen<'a, R: tauri::Runtime, M: Manager<R>>(
     })
 }
 
+/// Druckdialog des Systems für das aufrufende Fenster. `window.print()` geht
+/// im WKWebView von macOS nicht; dieser Weg geht auf allen drei Systemen.
+#[tauri::command]
+fn drucken(fenster: tauri::WebviewWindow) -> Result<(), String> {
+    fenster.print().map_err(|e| e.to_string())
+}
+
+/// «Offline arbeiten» ein- oder ausschalten, wie im Menüband «Senden/Empfangen».
+#[tauri::command]
+fn offline_arbeiten(zustand: State<'_, Zustand>, an: bool) {
+    zustand.offline_arbeiten.store(an, Ordering::Relaxed);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -132,6 +150,7 @@ pub fn run() {
                 http,
                 ablage: ablage::Ablage::neu(app.path().app_cache_dir().ok(), ordner.clone()),
                 postausgang_sperre: Mutex::new(()),
+                offline_arbeiten: AtomicBool::new(false),
                 ordner,
             });
 
@@ -154,6 +173,8 @@ pub fn run() {
             sitzung,
             abmelden,
             fenster_oeffnen,
+            drucken,
+            offline_arbeiten,
             anmeldung::anmelden,
             anmeldung::anmeldung_abbrechen,
             cockpit::cockpit,

@@ -1,3 +1,4 @@
+import type { OrdnerAuftrag } from './OrdnerFenster.tsx'
 import { Menu, MenuItem, MenuList, MenuPopover, Tooltip, type PositioningImperativeRef } from '@fluentui/react-components'
 import {
   Archive20Regular,
@@ -51,6 +52,8 @@ interface Props {
   onAblegen: (nachrichtId: string, ziel: Auswahl) => void
   onAlleGelesen: (a: Auswahl) => void
   onFavorit: (ordnerId: string) => void
+  /** Neuer Unterordner, umbenennen, löschen (Rechtsklick). */
+  onOrdner: (a: OrdnerAuftrag) => void
   minimiert: boolean
   onMinimieren: () => void
 }
@@ -216,9 +219,21 @@ export function Ordnerbereich(p: Props) {
             <MenuItem onClick={() => kontext && p.onFavorit(kontext.ordner.id)}>
               {kontext && p.favoriten.includes(kontext.ordner.id) ? 'Aus Favoriten entfernen' : 'In Favoriten anzeigen'}
             </MenuItem>
-            <MenuItem disabled>Neuer Ordner…</MenuItem>
-            <MenuItem disabled={!kontext?.ordner.bearbeitbar}>Ordner umbenennen</MenuItem>
-            <MenuItem disabled={!kontext?.ordner.bearbeitbar}>Ordner löschen</MenuItem>
+            <MenuItem onClick={() => kontext && p.onOrdner({ art: 'neu', mailbox: kontext.auswahl.mailbox, eltern: kontext.ordner })}>
+              Neuer Ordner…
+            </MenuItem>
+            <MenuItem
+              disabled={!kontext?.ordner.bearbeitbar}
+              onClick={() => kontext && p.onOrdner({ art: 'umbenennen', mailbox: kontext.auswahl.mailbox, ordner: kontext.ordner })}
+            >
+              Ordner umbenennen
+            </MenuItem>
+            <MenuItem
+              disabled={!kontext?.ordner.bearbeitbar}
+              onClick={() => kontext && p.onOrdner({ art: 'loeschen', mailbox: kontext.auswahl.mailbox, ordner: kontext.ordner })}
+            >
+              Ordner löschen
+            </MenuItem>
           </MenuList>
         </MenuPopover>
       </Menu>

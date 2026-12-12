@@ -44,7 +44,7 @@ interface Props {
  * `allow-scripts`). Das Cockpit bereinigt das HTML schon serverseitig; die
  * Sandbox ist die zweite Wand, falls dort etwas durchrutscht.
  */
-function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number): string {
+export function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number): string {
   // Durchsichtig statt fest: Sonst stünde der Text in «Dunkelgrau» in einem
   // schwarzen Kasten auf grauem Grund.
   const farben = dunkel ? 'background:transparent;color:#e8e8e8;' : 'background:transparent;color:#1f2323;'
