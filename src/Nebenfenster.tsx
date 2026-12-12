@@ -125,6 +125,7 @@ export function LeseFenster({ mailbox, id }: { mailbox: string; id: string }) {
             onLoeschen={loesche}
             onAnlage={anlage}
             onBilderLaden={() => setBilder(true)}
+            bilderErlaubt={bilder}
           />
         ) : (
           <Spinner className="nf-laedt" label="Nachricht wird geladen …" />

@@ -173,6 +173,7 @@ pub async fn anlage_speichern(
     let ziel = ziel.into_path().map_err(|e| e.to_string())?;
     let inhalt = lade_anlage(&zustand, &mailbox, &nachricht_id, &anlage_id).await?;
     std::fs::write(&ziel, inhalt).map_err(|e| e.to_string())?;
+    aus_dem_internet(&ziel);
     Ok(true)
 }
 
@@ -199,14 +200,59 @@ pub async fn anlage_oeffnen(
         .path()
         .temp_dir()
         .map_err(|e| e.to_string())?
-        .join("babsy-mail")
+        .join(ANLAGEN_ORDNER)
         .join(crate::anmeldung::zufall(9));
     std::fs::create_dir_all(&ordner).map_err(|e| e.to_string())?;
     let datei = ordner.join(&name);
     std::fs::write(&datei, inhalt).map_err(|e| e.to_string())?;
+    aus_dem_internet(&datei);
     app.opener()
         .open_path(datei.to_string_lossy(), None::<&str>)
         .map_err(|e| format!("Kein Programm für «{name}» gefunden: {e}"))
+}
+
+/// Unterordner im Temp-Ordner für geöffnete Anlagen.
+const ANLAGEN_ORDNER: &str = "babsy-mail";
+
+/// Beim Abmelden: geöffnete Anlagen sollen nicht für die nächste Person im
+/// Temp-Ordner liegen bleiben. Was ein Programm noch offen hält (Windows),
+/// bleibt halt liegen.
+pub fn anlagen_aufraeumen(app: &AppHandle) {
+    if let Ok(t) = app.path().temp_dir() {
+        let _ = std::fs::remove_dir_all(t.join(ANLAGEN_ORDNER));
+    }
+}
+
+/// Markiert eine Anlage als «aus dem Internet» (Mark of the Web), wie es
+/// Browser und Outlook tun. Dann warnt das System vor dem Ausführen, Office
+/// öffnet in der geschützten Ansicht und Makros bleiben aus — auch für
+/// Endungen, die nicht auf der Sperrliste stehen. Gelingt es nicht (etwa
+/// FAT32 ohne Datenströme), wird die Datei trotzdem geöffnet.
+fn aus_dem_internet(datei: &Path) {
+    #[cfg(windows)]
+    {
+        // Alternativer Datenstrom «Zone.Identifier»; Zone 3 = Internet.
+        let mut strom = datei.as_os_str().to_owned();
+        strom.push(":Zone.Identifier");
+        let _ = std::fs::write(strom, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // Gatekeeper liest com.apple.quarantine: Flag 0081 = heruntergeladen,
+        // dann Zeit (hex) und Programm. `xattr` ist auf jedem Mac vorhanden.
+        let zeit = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = std::process::Command::new("/usr/bin/xattr")
+            .arg("-w")
+            .arg("com.apple.quarantine")
+            .arg(format!("0081;{zeit:08x};Babsy Mail;"))
+            .arg(datei)
+            .status();
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = datei;
 }
 
 /// «Datei anfügen»: Dateiauswahl des Systems, dann Hochladen an den Entwurf.
@@ -269,17 +315,35 @@ fn dateiname(roh: &str) -> String {
         .chars()
         .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })
         .collect();
-    let n = n.trim().trim_start_matches('.').to_string();
+    // Punkte und Leerzeichen am Ende verwirft Windows ohnehin; weg damit,
+    // damit «Rechnung.pdf.exe.» nicht anders aussieht, als es geöffnet wird.
+    let n = n.trim().trim_start_matches('.').trim_end_matches(['.', ' ']).to_string();
     if n.is_empty() { "Anlage".into() } else { n }
 }
 
 fn ausfuehrbar(name: &str) -> bool {
+    // Was Windows, macOS oder Linux beim Öffnen ausführen, einbinden oder
+    // als Verknüpfung weiterreichen. Angelehnt an die Sperrliste von Outlook,
+    // ergänzt um macOS (`terminal`, `webloc`, `workflow`) und Skriptsprachen.
     const ENDUNGEN: &[&str] = &[
-        "exe", "com", "bat", "cmd", "msi", "msix", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "scr",
-        "pif", "cpl", "jar", "lnk", "url", "reg", "inf", "app", "command", "sh", "desktop", "appimage", "deb",
-        "rpm", "pkg", "dmg", "iso", "html", "htm", "svg",
+        // Windows: Programme, Installer, Skripte
+        "exe", "com", "bat", "cmd", "msi", "msix", "msixbundle", "appx", "appxbundle", "msp", "mst", "ps1",
+        "ps1xml", "psm1", "psd1", "psc1", "vb", "vbs", "vbe", "js", "jse", "ws", "wsf", "wsh", "hta", "scr",
+        "sct", "pif", "cpl", "msc", "gadget", "diagcab", "xbap", "application", "appref-ms", "xll", "jar",
+        // Windows: Verknüpfungen, Einstellungen, Hilfe, Laufwerke
+        "lnk", "url", "website", "scf", "settingcontent-ms", "library-ms", "reg", "inf", "chm", "vhd", "vhdx",
+        "img", "iso",
+        // macOS
+        "app", "command", "terminal", "webloc", "inetloc", "fileloc", "workflow", "pkg", "dmg",
+        // Linux
+        "sh", "desktop", "appimage", "deb", "rpm",
+        // Skriptsprachen
+        "py", "pyw", "pl", "rb",
+        // Webseiten öffnen im Browser, ausserhalb der Sandbox des Lesebereichs
+        "html", "htm", "xhtml", "mht", "mhtml", "svg",
     ];
-    Path::new(name)
+    // Windows wirft Punkte und Leerzeichen am Ende weg: «a.exe. » ist «a.exe».
+    Path::new(name.trim_end_matches(['.', ' ']))
         .extension()
         .map(|e| ENDUNGEN.contains(&e.to_string_lossy().to_lowercase().as_str()))
         .unwrap_or(false)
@@ -322,12 +386,23 @@ mod tests {
         assert_eq!(dateiname("../../.bashrc"), "_.._.bashrc");
         assert_eq!(dateiname("Rechnung 2026.pdf"), "Rechnung 2026.pdf");
         assert_eq!(dateiname(""), "Anlage");
+        assert_eq!(dateiname("Rechnung.pdf.exe. ."), "Rechnung.pdf.exe");
     }
 
     #[test]
     fn ausfuehrbares_bleibt_zu() {
         assert!(ausfuehrbar("Rechnung.PDF.exe"));
         assert!(!ausfuehrbar("Rechnung.pdf"));
+        assert!(ausfuehrbar("Rechnung.pdf.exe. "));
+        assert!(ausfuehrbar("Einstellungen.SettingContent-ms"));
+        assert!(ausfuehrbar("Abschnitt.library-ms"));
+        assert!(ausfuehrbar("Start.terminal"));
+        assert!(ausfuehrbar("Link.webloc"));
+        assert!(ausfuehrbar("Laufwerk.vhdx"));
+        assert!(ausfuehrbar("Seite.mhtml"));
+        assert!(ausfuehrbar("skript.py"));
+        assert!(!ausfuehrbar("Tabelle.xlsx"));
+        assert!(!ausfuehrbar("Foto.jpg"));
     }
 
     #[test]

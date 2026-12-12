@@ -12,9 +12,11 @@ name: Prüfen und bauen
 # hat.
 #
 # Sicherheit (öffentliches Repo):
-# - Für `pull_request` läuft nichts auf eigenen Läufern, auch nicht für PRs
-#   aus dem eigenen Repo: macOS baut dann bei GitHub, Linux ARM64 fällt weg.
-#   Jeder Job auf eigenen Läufern trägt `github.event_name != 'pull_request'`.
+# - Jobs auf eigenen Läufern (self-hosted) laufen nie für `pull_request`,
+#   auch nicht für PRs aus dem eigenen Repo: Jeder Job mit
+#   `runs-on: [self-hosted, …]` bekommt `if: github.event_name != 'pull_request'`
+#   (bzw. die Matrix wählt dann GitHub-Läufer). macOS baut für PRs bei GitHub,
+#   Linux ARM64 fällt weg.
 #   Weil ein PR seine eigene Fassung dieser Datei mitbringt, schützt das
 #   allein nicht vor fremdem Code — dafür sind die Repo-Einstellungen da
 #   (Freigabe für Läufe von aussen, Läufergruppe nur für ausgewählte

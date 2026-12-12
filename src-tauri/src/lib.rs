@@ -30,30 +30,53 @@ fn sitzung(zustand: State<'_, Zustand>) -> Option<SitzungInfo> {
     zustand.sitzung.lock().unwrap().as_ref().map(SitzungInfo::from)
 }
 
-/// Meldet nur dieses Gerät ab. Die Sitzung im Cockpit bleibt bestehen — die
-/// Cockpit-App auf dem Telefon teilt sie sich mit uns und flöge sonst mit raus.
-/// Die Offline-Ablage geht mit: Nach dem Abmelden liegt keine Mail mehr hier.
+/// Meldet dieses Gerät ab: lokal und im Cockpit. Das Cockpit beendet dabei
+/// nur die Sitzung dieses Tokens (das Token wird dort ungültig, auch wenn hier
+/// eine Kopie überlebt hätte); die Cockpit-App auf dem Telefon hat ihre eigene
+/// und bleibt angemeldet. Ältere Cockpits kennen die Route nicht (404) — und
+/// offline geht es auch: Abmelden klappt lokal immer.
 ///
-/// Damit geht auch der Postausgang verloren. Liegt dort noch etwas, meldet
-/// der Befehl `postausgang:<Anzahl>` und tut nichts, bis die Oberfläche
-/// nachgefragt hat und mit `trotzdem` wiederkommt. Die Prüfung liegt hier
-/// und nicht nur in der Oberfläche, damit keine Mail verloren geht, die ein
-/// Verfassen-Fenster gerade erst abgelegt hat.
+/// Die Offline-Ablage und die geöffneten Anlagen im Temp-Ordner gehen mit:
+/// Nach dem Abmelden liegt keine Mail mehr hier. Damit geht auch der
+/// Postausgang verloren. Liegt dort noch etwas, meldet der Befehl
+/// `postausgang:<Anzahl>` und tut nichts, bis die Oberfläche nachgefragt hat
+/// und mit `trotzdem` wiederkommt. Die Prüfung liegt hier und nicht nur in der
+/// Oberfläche, damit keine Mail verloren geht, die ein Verfassen-Fenster gerade
+/// erst abgelegt hat.
 #[tauri::command]
-fn abmelden(zustand: State<'_, Zustand>, trotzdem: Option<bool>) -> Result<(), String> {
-    let _sperre = zustand.postausgang_sperre.lock().unwrap();
-    if !trotzdem.unwrap_or(false) {
-        let konto = zustand.sitzung.lock().unwrap().as_ref().map(|s| s.email.clone());
-        if let Some(konto) = konto {
-            let offen = zustand.ablage.postausgang(&konto).len();
-            if offen > 0 {
-                return Err(format!("postausgang:{offen}"));
+async fn abmelden(
+    app: tauri::AppHandle,
+    zustand: State<'_, Zustand>,
+    trotzdem: Option<bool>,
+) -> Result<(), String> {
+    // Die Sperren (std::sync::Mutex) dürfen nicht über ein `.await` gehalten
+    // werden — deshalb alles Lokale in diesem Block, das Cockpit danach.
+    let s = {
+        let _sperre = zustand.postausgang_sperre.lock().unwrap();
+        if !trotzdem.unwrap_or(false) {
+            let konto = zustand.sitzung.lock().unwrap().as_ref().map(|s| s.email.clone());
+            if let Some(konto) = konto {
+                let offen = zustand.ablage.postausgang(&konto).len();
+                if offen > 0 {
+                    return Err(format!("postausgang:{offen}"));
+                }
             }
         }
+        let s = zustand.sitzung.lock().unwrap().take();
+        sitzung::vergessen(&zustand.ordner);
+        zustand.ablage.vergessen();
+        s
+    };
+    cockpit::anlagen_aufraeumen(&app);
+    if let Some(s) = s {
+        let _ = zustand
+            .http
+            .post(format!("{}/api/mobile/logout", s.server.basis()))
+            .bearer_auth(&s.token)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await;
     }
-    *zustand.sitzung.lock().unwrap() = None;
-    sitzung::vergessen(&zustand.ordner);
-    zustand.ablage.vergessen();
     Ok(())
 }
 
