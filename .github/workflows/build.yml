@@ -9,8 +9,19 @@ name: Prüfen und bauen
 # Babsy-Mac-mini und Linux ARM64 auf den eigenen ARM-Läufern. Ohne sie baut
 # macOS bei GitHub und Linux ARM64 fällt weg — so hängt nichts in der
 # Warteschlange, solange das Repo noch keinen Zugriff auf die Läufergruppe
-# hat. PRs aus Forks laufen nie auf eigenen Läufern: Im öffentlichen Repo
-# wäre das fremder Code auf unseren Maschinen.
+# hat.
+#
+# Sicherheit (öffentliches Repo):
+# - Für `pull_request` läuft nichts auf eigenen Läufern, auch nicht für PRs
+#   aus dem eigenen Repo: macOS baut dann bei GitHub, Linux ARM64 fällt weg.
+#   Jeder Job auf eigenen Läufern trägt `github.event_name != 'pull_request'`.
+#   Weil ein PR seine eigene Fassung dieser Datei mitbringt, schützt das
+#   allein nicht vor fremdem Code — dafür sind die Repo-Einstellungen da
+#   (Freigabe für Läufe von aussen, Läufergruppe nur für ausgewählte
+#   Workflows und Zweige, Läufer nur einmal verwendbar). Siehe README.
+# - Fremde Actions sind auf den vollen Commit gepinnt (Version dahinter
+#   als Kommentar). Zum Aktualisieren den Commit des neuen Tags eintragen.
+# - Das Token darf nur lesen.
 
 on:
   push:
@@ -22,12 +33,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   pruefen:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: lts/*
           cache: npm
@@ -51,12 +65,12 @@ jobs:
             os: '"windows-latest"'
             args: ''
           - name: macos
-            os: ${{ vars.EIGENE_LAEUFER == 'ja' && !github.event.pull_request.head.repo.fork && '["self-hosted","macOS","mac-mini"]' || '"macos-latest"' }}
+            os: ${{ vars.EIGENE_LAEUFER == 'ja' && github.event_name != 'pull_request' && '["self-hosted","macOS","mac-mini"]' || '"macos-latest"' }}
             args: '--target universal-apple-darwin'
     # `os` ist JSON: ein Name oder eine Liste von Labels (eigene Läufer).
     runs-on: ${{ fromJSON(matrix.os) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Systempakete für Tauri (Linux)
         if: matrix.name == 'linux'
@@ -65,16 +79,17 @@ jobs:
           # libdbus-1-dev: Schlüsselbund (Secret Service) für das Sitzungstoken
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: lts/*
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
-      - uses: swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
@@ -89,7 +104,7 @@ jobs:
 
       - run: npx tauri build ${{ matrix.args }}
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: babsy-mail-${{ matrix.name }}
           if-no-files-found: error
@@ -105,10 +120,10 @@ jobs:
   # Systemen mit mindestens der glibc des Läufers.
   bauen-arm:
     needs: pruefen
-    if: vars.EIGENE_LAEUFER == 'ja' && !github.event.pull_request.head.repo.fork
+    if: vars.EIGENE_LAEUFER == 'ja' && github.event_name != 'pull_request'
     runs-on: [self-hosted, Linux, ARM64]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Systempakete für Tauri
         run: |
@@ -123,14 +138,16 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: lts/*
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
-      - uses: swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
@@ -138,7 +155,7 @@ jobs:
 
       - run: npx tauri build
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: babsy-mail-linux-arm64
           if-no-files-found: error
