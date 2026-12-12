@@ -90,9 +90,18 @@ interface Vorlage {
   flag?: 'flagged' | 'complete'
   kategorien?: string[]
   anlagen?: [string, number, string][]
+  /** Besprechungsanfrage — der Lesebereich zeigt Zusagen/Ablehnen. */
+  einladung?: boolean
 }
 
 const VORLAGEN: Vorlage[] = [
+  {
+    mailbox: 'max.muster@babsy.ch', ordner: 'inbox', vorStunden: 0.2,
+    von: ['Anna Keller', 'anna.keller@babsy.ch'],
+    betreff: 'Budget 2027 besprechen',
+    text: ['Hoi Max', 'Lass uns das Budget 2027 vor der Vorstandssitzung kurz durchgehen.', 'Anna'],
+    einladung: true,
+  },
   {
     mailbox: 'max.muster@babsy.ch', ordner: 'inbox', vorStunden: 0.4,
     von: ['Andrea Keller', 'andrea.keller@babsy.ch'],
@@ -268,6 +277,7 @@ export function beispielNachrichten(jetzt = new Date()): Record<string, MessageD
       blockedImages: 0,
       attachments: (v.anlagen ?? []).map(([name, size, contentType], j) => ({ id: `a${i}-${j}`, name, size, contentType })),
       webLink: null,
+      einladung: v.einladung ?? false,
     }
     ;(nachOrdner[ordner] ??= []).push(nachricht)
   })

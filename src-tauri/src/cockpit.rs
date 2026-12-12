@@ -26,7 +26,14 @@ pub struct Anfrage {
 pub struct Antwort {
     status: u16,
     daten: Value,
+    /// Ohne Verbindung: aus der Offline-Ablage, mit der Zeit, zu der das
+    /// Cockpit so geantwortet hat.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offline: Option<String>,
 }
+
+/// Fehlertext, an dem die Oberfläche «keine Verbindung» erkennt.
+pub const OFFLINE: &str = "offline";
 
 /// Nur diese Bereiche des Cockpits sind erreichbar. Was sonst noch hinter
 /// derselben Sitzung liegt (Buchhaltung, Personal), geht das Mailprogramm
@@ -36,6 +43,11 @@ fn erlaubt(pfad: &str) -> bool {
 }
 
 fn ziel(zustand: &Zustand, pfad: &str) -> Result<(reqwest::Url, String), String> {
+    ziel_mit_konto(zustand, pfad).map(|(u, t, _)| (u, t))
+}
+
+/// Wie `ziel`, dazu das Konto — die Offline-Ablage ist je Konto getrennt.
+fn ziel_mit_konto(zustand: &Zustand, pfad: &str) -> Result<(reqwest::Url, String, String), String> {
     let s = zustand.sitzung.lock().unwrap().clone().ok_or("abgemeldet")?;
     let basis = reqwest::Url::parse(s.server.basis()).expect("feste Adresse");
     let u = basis.join(pfad).map_err(|e| e.to_string())?;
@@ -44,7 +56,7 @@ fn ziel(zustand: &Zustand, pfad: &str) -> Result<(reqwest::Url, String), String>
     if u.origin() != basis.origin() || !erlaubt(u.path()) {
         return Err(format!("Pfad nicht erlaubt: {pfad}"));
     }
-    Ok((u, s.token))
+    Ok((u, s.token, s.email))
 }
 
 /// Ein 401 heisst: Sitzung abgelaufen oder im Cockpit gelöscht. Dann auch
@@ -58,22 +70,72 @@ fn bei_401(zustand: &Zustand, status: reqwest::StatusCode) {
 
 #[tauri::command]
 pub async fn cockpit(zustand: State<'_, Zustand>, anfrage: Anfrage) -> Result<Antwort, String> {
-    let (u, token) = ziel(&zustand, &anfrage.pfad)?;
+    let (u, token, konto) = ziel_mit_konto(&zustand, &anfrage.pfad)?;
     let methode = reqwest::Method::from_bytes(anfrage.methode.as_bytes()).map_err(|e| e.to_string())?;
+    let lesen = methode == reqwest::Method::GET;
     let mut r = zustand.http.request(methode, u).bearer_auth(token);
     if let Some(rumpf) = &anfrage.rumpf {
         r = r.json(rumpf);
     }
-    let antwort = r.send().await.map_err(|e| format!("Das Cockpit ist nicht erreichbar: {e}"))?;
+    let antwort = match r.send().await {
+        Ok(a) => a,
+        // Keine Verbindung: Gelesenes kommt aus der Ablage, Schreiben geht
+        // nicht — die Oberfläche legt Mails dann in den Postausgang.
+        Err(_) => {
+            if lesen {
+                if let Some((daten, zeit)) = zustand.ablage.abrufen(&konto, &anfrage.pfad) {
+                    return Ok(Antwort { status: 200, daten, offline: Some(zeit) });
+                }
+            }
+            return Err(OFFLINE.into());
+        }
+    };
     let status = antwort.status();
     bei_401(&zustand, status);
-    let text = antwort.text().await.map_err(|e| e.to_string())?;
+    let text = antwort.text().await.map_err(|_| OFFLINE.to_string())?;
     let daten = if text.is_empty() {
         Value::Null
     } else {
         serde_json::from_str(&text).unwrap_or(Value::String(text))
     };
-    Ok(Antwort { status: status.as_u16(), daten })
+    if lesen && status.is_success() {
+        zustand.ablage.merken(&konto, &anfrage.pfad, &daten);
+    }
+    Ok(Antwort { status: status.as_u16(), daten, offline: None })
+}
+
+/// Der Postausgang: Mails, die ohne Verbindung gesendet wurden. Das
+/// Hauptfenster schickt sie los, sobald das Cockpit wieder antwortet.
+#[tauri::command]
+pub fn postausgang(zustand: State<'_, Zustand>) -> Result<Vec<Value>, String> {
+    let konto = konto(&zustand)?;
+    Ok(zustand.ablage.postausgang(&konto))
+}
+
+#[tauri::command]
+pub fn postausgang_ablegen(zustand: State<'_, Zustand>, eintrag: Value) -> Result<(), String> {
+    let konto = konto(&zustand)?;
+    let _sperre = zustand.postausgang_sperre.lock().unwrap();
+    let mut liste = zustand.ablage.postausgang(&konto);
+    let id = eintrag["id"].clone();
+    liste.retain(|e| e["id"] != id);
+    liste.push(eintrag);
+    zustand.ablage.postausgang_setzen(&konto, &liste);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn postausgang_entfernen(zustand: State<'_, Zustand>, id: String) -> Result<(), String> {
+    let konto = konto(&zustand)?;
+    let _sperre = zustand.postausgang_sperre.lock().unwrap();
+    let mut liste = zustand.ablage.postausgang(&konto);
+    liste.retain(|e| e["id"].as_str() != Some(id.as_str()));
+    zustand.ablage.postausgang_setzen(&konto, &liste);
+    Ok(())
+}
+
+fn konto(zustand: &Zustand) -> Result<String, String> {
+    Ok(zustand.sitzung.lock().unwrap().as_ref().ok_or("abgemeldet")?.email.clone())
 }
 
 async fn lade_anlage(zustand: &Zustand, mailbox: &str, nachricht: &str, anlage: &str) -> Result<Vec<u8>, String> {

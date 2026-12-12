@@ -11,6 +11,9 @@ export function Statusleiste({
   onLesebereich,
   zoom,
   onZoom,
+  offline,
+  postausgang = 0,
+  onPostausgang,
 }: {
   elemente: number
   ungelesen: number
@@ -20,6 +23,10 @@ export function Statusleiste({
   onLesebereich: (l: Lesebereich) => void
   zoom: number
   onZoom: (z: number) => void
+  /** Text wie «Offline – Stand 14:32»; fehlt, solange das Cockpit antwortet. */
+  offline?: string
+  postausgang?: number
+  onPostausgang?: () => void
 }) {
   return (
     <footer className="statusleiste">
@@ -27,7 +34,18 @@ export function Statusleiste({
       {ungelesen > 0 && <span>Ungelesen: {ungelesen}</span>}
       <span className="sl-fueller" />
       <span>{status}</span>
-      <span>Verbunden mit: {quelle}</span>
+      {postausgang > 0 && (
+        <button type="button" className="sl-postausgang" onClick={onPostausgang}>
+          Postausgang: {postausgang}
+        </button>
+      )}
+      {offline ? (
+        <span className="sl-offline" role="status">
+          {offline}
+        </span>
+      ) : (
+        <span>Verbunden mit: {quelle}</span>
+      )}
       <Tooltip content="Lesebereich rechts" relationship="label">
         <button type="button" className={lesebereich === 'rechts' ? 'aktiv' : ''} onClick={() => onLesebereich('rechts')}>
           <PanelRight20Regular />

@@ -90,7 +90,7 @@ pub fn vergessen(ordner: &Option<PathBuf>) {
 }
 
 #[cfg(unix)]
-fn schreibe_privat(datei: &std::path::Path, inhalt: &[u8]) -> std::io::Result<()> {
+pub fn schreibe_privat(datei: &std::path::Path, inhalt: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut f = std::fs::OpenOptions::new()
@@ -103,7 +103,7 @@ fn schreibe_privat(datei: &std::path::Path, inhalt: &[u8]) -> std::io::Result<()
 }
 
 #[cfg(not(unix))]
-fn schreibe_privat(datei: &std::path::Path, inhalt: &[u8]) -> std::io::Result<()> {
+pub fn schreibe_privat(datei: &std::path::Path, inhalt: &[u8]) -> std::io::Result<()> {
     // Unter Windows liegt der Konfigurationsordner im Benutzerprofil, das
     // andere Konten ohnehin nicht lesen dürfen.
     std::fs::write(datei, inhalt)
