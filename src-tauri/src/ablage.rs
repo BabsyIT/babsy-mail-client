@@ -4,9 +4,12 @@
 //!
 //! Auf der Platte liegt nur Verschlüsseltes (XChaCha20-Poly1305). Der
 //! Schlüssel liegt im Schlüsselbund des Systems wie das Sitzungstoken — wer
-//! nur die Dateien kopiert, liest keine Mails. Jede Datei ist an ihren Namen
-//! gebunden (zusätzliche Daten der Verschlüsselung), damit sich zwei Antworten
-//! nicht unbemerkt vertauschen lassen.
+//! nur die Dateien kopiert, liest keine Mails. Jede Datei ist an Konto und
+//! Namen gebunden (zusätzliche Daten der Verschlüsselung), damit sich zwei
+//! Antworten nicht unbemerkt vertauschen lassen — auch nicht zwischen den
+//! Ordnern zweier Konten, die denselben Schlüssel teilen. Dateien aus 0.6.0
+//! waren nur an den Namen gebunden; sie bleiben lesbar und werden beim
+//! Lesen neu geschrieben.
 //!
 //! Je Konto ein eigener Ordner; Abmelden löscht Ordner und Schlüssel.
 
@@ -57,26 +60,34 @@ impl Ablage {
         Some(self.ordner.as_ref()?.join(&hex(&Sha256::digest(konto.to_lowercase().as_bytes()))[..16]))
     }
 
-    fn verschluesseln(&self, name: &str, klar: &[u8]) -> Option<Vec<u8>> {
+    fn verschluesseln(&self, konto: &str, name: &str, klar: &[u8]) -> Option<Vec<u8>> {
         let k = XChaCha20Poly1305::new(&self.schluessel()?.into());
         let mut nonce = [0u8; 24];
         getrandom::getrandom(&mut nonce).ok()?;
         let mut aus = nonce.to_vec();
-        aus.extend(k.encrypt(XNonce::from_slice(&nonce), Payload { msg: klar, aad: name.as_bytes() }).ok()?);
+        let aad = zusatz(konto, name);
+        aus.extend(k.encrypt(XNonce::from_slice(&nonce), Payload { msg: klar, aad: &aad }).ok()?);
         Some(aus)
     }
 
-    fn entschluesseln(&self, name: &str, roh: &[u8]) -> Option<Vec<u8>> {
+    /// Klartext und ob die Datei noch im alten Format (nur der Name als
+    /// Zusatz) war.
+    fn entschluesseln(&self, konto: &str, name: &str, roh: &[u8]) -> Option<(Vec<u8>, bool)> {
         if roh.len() < 24 {
             return None;
         }
         let k = XChaCha20Poly1305::new(&self.schluessel()?.into());
-        k.decrypt(XNonce::from_slice(&roh[..24]), Payload { msg: &roh[24..], aad: name.as_bytes() }).ok()
+        let nonce = XNonce::from_slice(&roh[..24]);
+        let aad = zusatz(konto, name);
+        if let Ok(klar) = k.decrypt(nonce, Payload { msg: &roh[24..], aad: &aad }) {
+            return Some((klar, false));
+        }
+        k.decrypt(nonce, Payload { msg: &roh[24..], aad: name.as_bytes() }).ok().map(|klar| (klar, true))
     }
 
     fn schreiben(&self, konto: &str, name: &str, wert: &impl Serialize) {
         let (Some(o), Ok(klar)) = (self.kontoordner(konto), serde_json::to_vec(wert)) else { return };
-        let Some(inhalt) = self.verschluesseln(name, &klar) else { return };
+        let Some(inhalt) = self.verschluesseln(konto, name, &klar) else { return };
         if std::fs::create_dir_all(&o).is_err() {
             return;
         }
@@ -89,9 +100,15 @@ impl Ablage {
         }
     }
 
-    fn lesen<T: for<'a> Deserialize<'a>>(&self, konto: &str, name: &str) -> Option<T> {
+    fn lesen<T: Serialize + for<'a> Deserialize<'a>>(&self, konto: &str, name: &str) -> Option<T> {
         let roh = std::fs::read(self.kontoordner(konto)?.join(name)).ok()?;
-        serde_json::from_slice(&self.entschluesseln(name, &roh)?).ok()
+        let (klar, alt) = self.entschluesseln(konto, name, &roh)?;
+        let wert: T = serde_json::from_slice(&klar).ok()?;
+        if alt {
+            // Gleich ins neue Format, damit der alte Weg bald niemand mehr braucht.
+            self.schreiben(konto, name, &wert);
+        }
+        Some(wert)
     }
 
     // ── Antworten des Cockpits ──────────────────────────────────
@@ -139,6 +156,13 @@ impl Ablage {
         }
         *self.schluessel.lock().unwrap() = None;
     }
+}
+
+/// Zusätzliche Daten der Verschlüsselung: Format, Konto (klein geschrieben,
+/// wie beim Ordner) und Dateiname. Eine Datei aus dem Ordner eines anderen
+/// Kontos lässt sich so nicht unterschieben.
+fn zusatz(konto: &str, name: &str) -> Vec<u8> {
+    format!("v2\n{}\n{name}", konto.to_lowercase()).into_bytes()
 }
 
 fn antwortname(pfad: &str) -> String {
@@ -258,6 +282,38 @@ mod tests {
         let o = a.kontoordner("max@babsy.ch").unwrap();
         std::fs::copy(o.join(antwortname("/eins")), o.join(antwortname("/zwei"))).unwrap();
         assert!(a.abrufen("max@babsy.ch", "/zwei").is_none());
+    }
+
+    #[test]
+    fn datei_eines_anderen_kontos_faellt_auf() {
+        let a = ablage("konten");
+        a.merken("max@babsy.ch", "/eins", &serde_json::json!("max"));
+        a.merken("eva@babsy.ch", "/eins", &serde_json::json!("eva"));
+        let (max, eva) = (a.kontoordner("max@babsy.ch").unwrap(), a.kontoordner("eva@babsy.ch").unwrap());
+        std::fs::copy(eva.join(antwortname("/eins")), max.join(antwortname("/eins"))).unwrap();
+        assert!(a.abrufen("max@babsy.ch", "/eins").is_none());
+        assert_eq!(a.abrufen("eva@babsy.ch", "/eins").unwrap().0, serde_json::json!("eva"));
+    }
+
+    #[test]
+    fn altes_format_bleibt_lesbar_und_wird_umgeschrieben() {
+        let a = ablage("altformat");
+        let o = a.kontoordner("max@babsy.ch").unwrap();
+        std::fs::create_dir_all(&o).unwrap();
+        // So schrieb 0.6.0: nur der Dateiname als Zusatz.
+        let name = "postausgang";
+        let k = XChaCha20Poly1305::new(&[7u8; 32].into());
+        let nonce = [1u8; 24];
+        let klar = serde_json::to_vec(&vec![serde_json::json!({"id": "x"})]).unwrap();
+        let mut roh = nonce.to_vec();
+        roh.extend(k.encrypt(XNonce::from_slice(&nonce), Payload { msg: &klar, aad: name.as_bytes() }).unwrap());
+        std::fs::write(o.join(name), &roh).unwrap();
+
+        assert_eq!(a.postausgang("max@babsy.ch").len(), 1);
+        let neu = std::fs::read(o.join(name)).unwrap();
+        assert_ne!(neu, roh);
+        assert!(a.entschluesseln("max@babsy.ch", name, &neu).is_some_and(|(_, alt)| !alt));
+        assert_eq!(a.postausgang("max@babsy.ch").len(), 1);
     }
 
     #[test]
