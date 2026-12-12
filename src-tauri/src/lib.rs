@@ -25,12 +25,26 @@ fn sitzung(zustand: State<'_, Zustand>) -> Option<SitzungInfo> {
     zustand.sitzung.lock().unwrap().as_ref().map(SitzungInfo::from)
 }
 
-/// Meldet nur dieses Gerät ab. Die Sitzung im Cockpit bleibt bestehen — die
-/// Cockpit-App auf dem Telefon teilt sie sich mit uns und flöge sonst mit raus.
+/// Meldet dieses Gerät ab: zuerst im Cockpit (das Token wird dort ungültig,
+/// auch wenn hier eine Kopie überlebt hätte), dann lokal. Das Cockpit
+/// beendet dabei nur die Sitzung dieses Tokens; die Cockpit-App auf dem
+/// Telefon hat ihre eigene. Ältere Cockpits kennen die Route nicht (404) —
+/// und offline geht es auch: Abmelden klappt lokal immer.
 #[tauri::command]
-fn abmelden(zustand: State<'_, Zustand>) {
-    *zustand.sitzung.lock().unwrap() = None;
+async fn abmelden(app: tauri::AppHandle, zustand: State<'_, Zustand>) -> Result<(), String> {
+    let s = zustand.sitzung.lock().unwrap().take();
     sitzung::vergessen(&zustand.ordner);
+    cockpit::anlagen_aufraeumen(&app);
+    if let Some(s) = s {
+        let _ = zustand
+            .http
+            .post(format!("{}/api/mobile/logout", s.server.basis()))
+            .bearer_auth(&s.token)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await;
+    }
+    Ok(())
 }
 
 /// Öffnet ein eigenes Fenster für Lesen oder Verfassen. Es lädt dieselbe

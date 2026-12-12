@@ -8,6 +8,7 @@ import {
   faedenBilden,
   kategorieFarbe,
   kategorieUmschalten,
+  mailCsp,
   STANDARDKATEGORIEN,
 } from './mailansicht.ts'
 
@@ -73,4 +74,14 @@ test('alle Kategorien: eigene zuerst, fremde einmal und sortiert', () => {
 test('Kategorie umschalten', () => {
   assert.deepEqual(kategorieUmschalten(['A'], 'B'), ['A', 'B'])
   assert.deepEqual(kategorieUmschalten(['A', 'B'], 'a'), ['B'])
+})
+
+test('mailCsp: ohne Freigabe nichts aus dem Netz, mit Freigabe nur https-Bilder', () => {
+  const zu = mailCsp(false)
+  assert.match(zu, /default-src 'none'/)
+  assert.match(zu, /img-src data: cid: blob:;/)
+  assert.doesNotMatch(zu, /https:|http:/)
+  const auf = mailCsp(true)
+  assert.match(auf, /img-src data: cid: blob: https:;/)
+  assert.doesNotMatch(auf, /http:|script-src|\*/)
 })
