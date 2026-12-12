@@ -38,7 +38,10 @@ import { useAufgaben, COCKPIT } from './components/aufgaben/useAufgaben.ts'
 import { Beispielpersonen, CockpitPersonen, type PersonenQuelle } from './data/personenquelle.ts'
 import { adressbuchLader } from './data/adressbuch.ts'
 import { Beispielkalender, CockpitKalender, type KalenderQuelle } from './data/kalenderquelle.ts'
-import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
+import { Abgemeldet, CockpitQuelle, Offline } from './data/cockpit.ts'
+import { Postausgang } from './components/Postausgang.tsx'
+import { useAktualisierung, useErinnerungsHinweise, useNeueMail, usePostausgang } from './components/hintergrund.ts'
+import { lokaleId, standText } from './lib/offline.ts'
 import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.ts'
 import type { Anlage, Einladung, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
 import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
@@ -74,13 +77,19 @@ export function App() {
   const desktop = inTauri()
   const [angemeldet, setAngemeldet] = useState<SitzungInfo | null | undefined>(desktop ? undefined : null)
   const [abgelaufen, setAbgelaufen] = useState<string | undefined>()
+  /** `null`: das Cockpit antwortet. Sonst Stand der gezeigten Daten (`''` ohne). */
+  const [offline, setOffline] = useState<string | null>(null)
   const quelle: MailQuelle = useMemo(
     () =>
       desktop
-        ? new CockpitQuelle(() => {
-            setAngemeldet(null)
-            setAbgelaufen('Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich neu an.')
-          })
+        ? new CockpitQuelle(
+            () => {
+              setAngemeldet(null)
+              setAbgelaufen('Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich neu an.')
+            },
+            // Mehrere Anfragen melden gleichzeitig; den ältesten Stand zeigen.
+            (o) => setOffline((alt) => (o === null ? null : alt && o && alt < o ? alt : o)),
+          )
         : new Beispielquelle(),
     [desktop],
   )
@@ -184,6 +193,18 @@ export function App() {
   const a = useAufgaben({ quelle: personenQuelle, bereit, aktiv: modul === 'aufgaben', versuche, hinweis })
 
   const neuLaden = useCallback(() => setStand((s) => s + 1), [])
+
+  // ── Im Hintergrund: Postausgang, Hinweise, Updates ──────────
+  const ausgang = usePostausgang({ quelle, bereit, offline, hinweis })
+  const [postausgangOffen, setPostausgangOffen] = useState(false)
+  const [hinweisEinstellung, setHinweisEinstellung] = useGemerkt<Record<string, boolean>>('hinweise.postfaecher', {})
+  const [erinnerungsHinweise, setErinnerungsHinweise] = useGemerkt('hinweise.erinnerungen', true)
+  // Von Anfang an ohne Inhalt: Benachrichtigungen stehen auch auf dem Sperrbildschirm.
+  const [hinweiseOhneInhalt, setHinweiseOhneInhalt] = useGemerkt('hinweise.ohneInhalt', true)
+  useNeueMail({ quelle, postfaecher, ordnerJe, einstellung: hinweisEinstellung, ohneInhalt: hinweiseOhneInhalt, bereit: desktop && bereit, stand })
+  useErinnerungsHinweise(k.erinnerungen, desktop && erinnerungsHinweise, hinweiseOhneInhalt)
+  const update = useAktualisierung(desktop && bereit)
+  const [updateFehler, setUpdateFehler] = useState<string | null>(null)
 
   useEffect(() => {
     const t = setInterval(() => setJetzt(new Date()), 60_000)
@@ -508,6 +529,7 @@ export function App() {
   const sendenEmpfangen = () => {
     setStatus('Senden/Empfangen …')
     neuLaden()
+    void ausgang.senden()
     setTimeout(() => setStatus('Alle Ordner sind auf dem neuesten Stand.'), 700)
   }
 
@@ -529,7 +551,13 @@ export function App() {
         if (desktop) await oeffneFenster('verfassen', { mailbox, id, art })
         else setEntwurf({ mailbox, id, art })
       } else if (desktop) await verfassenImFenster(quelle, mailbox, art, bezugId)
-      else setEntwurf({ mailbox, id: await quelle.entwurfAnlegen(mailbox, art, bezugId), art })
+      else {
+        const id = await quelle.entwurfAnlegen(mailbox, art, bezugId).catch((e) => {
+          if (e instanceof Offline) return lokaleId()
+          throw e
+        })
+        setEntwurf({ mailbox, id, art, bezugId })
+      }
       setStatus('Bereit.')
     })
   }
@@ -545,8 +573,13 @@ export function App() {
     return verfassen(auswahl.mailbox, art === 'antworten' ? 'reply' : art === 'allen' ? 'replyAll' : 'forward', n.id)
   }
 
-  const gesendet = (von: string) => {
+  const gesendet = (von: string, wartet?: boolean) => {
     setEntwurf(null)
+    if (wartet) {
+      setStatus('Nachricht im Postausgang.')
+      hinweis('Keine Verbindung: Die Nachricht liegt im Postausgang und geht raus, sobald das Cockpit wieder antwortet.')
+      return ausgang.laden()
+    }
     setStatus(`Gesendet von ${von}.`)
     hinweis(`Nachricht gesendet (von ${von}).`)
     neuLaden()
@@ -565,9 +598,20 @@ export function App() {
       setStatus('Bereit.')
     })
 
-  const abmelden = () =>
+  /** Ungesendete Mails im Postausgang: Anzahl, solange die Rückfrage offen ist. */
+  const [abmeldeFrage, setAbmeldeFrage] = useState<number | null>(null)
+
+  const abmelden = (trotzdem = false) =>
     versuche(async () => {
-      await sitzung.abmelden()
+      try {
+        await sitzung.abmelden(trotzdem)
+      } catch (f) {
+        // Abmelden löscht die Ablage samt Postausgang — erst nachfragen.
+        const offen = /^postausgang:(\d+)$/.exec(String(f))
+        if (offen) return setAbmeldeFrage(Number(offen[1]))
+        throw f
+      }
+      setAbmeldeFrage(null)
       setBackstage(false)
       setAbgelaufen(undefined)
       setAngemeldet(null)
@@ -599,6 +643,7 @@ export function App() {
     let ab: (() => void) | undefined
     let aktiv = true
     aufAenderung((a) => {
+      if (a.postausgang) ausgang.laden()
       if (a.hinweis) {
         hinweis(a.hinweis)
         setStatus(a.hinweis)
@@ -609,6 +654,7 @@ export function App() {
       aktiv = false
       ab?.()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hinweis, neuLaden])
 
   const nichtImModell = (was: string) => hinweis(`${was}: kommt in einer späteren Etappe.`)
@@ -893,6 +939,33 @@ export function App() {
           </button>
         </div>
       )}
+      {update.neu && (
+        <div className="infoleiste infoleiste-update" role="status">
+          <strong>Update verfügbar</strong>
+          <span>
+            {update.fortschritt === undefined
+              ? `Babsy Mail ${update.neu.version} ist bereit. Das Programm startet danach neu; Entwürfe sind im Postfach gesichert.`
+              : `Babsy Mail ${update.neu.version} wird installiert … ${update.fortschritt ?? ''}${update.fortschritt != null ? ' %' : ''}`}
+            {updateFehler && ` ${updateFehler}`}
+          </span>
+          {update.fortschritt === undefined && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setUpdateFehler(null)
+                  update.installieren().catch((e) => setUpdateFehler(`Das ging nicht: ${e instanceof Error ? e.message : String(e)}`))
+                }}
+              >
+                Jetzt aktualisieren
+              </button>
+              <button type="button" onClick={update.spaeter}>
+                Später
+              </button>
+            </>
+          )}
+        </div>
+      )}
       </div>
       <div className={`hauptbereich lesebereich-${lesebereich}`}>
         <Navigationsleiste modul={modul} onModul={setModul} ungelesen={posteingangUngelesen} />
@@ -1003,12 +1076,15 @@ export function App() {
         onLesebereich={setLesebereich}
         zoom={zoom}
         onZoom={setZoom}
+        offline={offline === null ? undefined : offline ? standText(offline, jetzt) : 'Offline'}
+        postausgang={ausgang.liste.length}
+        onPostausgang={() => setPostausgangOffen(true)}
       />
       {backstage && eigenes && (
         <Backstage
           angemeldetAls={{ name: eigenes.name, address: angemeldet?.email ?? eigenes.address }}
           verbunden={angemeldet ? SERVER[angemeldet.server].host : undefined}
-          onAbmelden={desktop ? abmelden : undefined}
+          onAbmelden={desktop ? () => abmelden() : undefined}
           farbschema={farbschema}
           onFarbschema={setFarbschema}
           onZurueck={() => setBackstage(false)}
@@ -1016,6 +1092,36 @@ export function App() {
           abwesend={!!abwesend[auswahl.mailbox]}
           onAbwesenheit={() => (setBackstage(false), setAbwesenheitOffen(true))}
           onRegeln={() => (setBackstage(false), setRegelnOffen({}))}
+          postfaecher={postfaecher}
+          hinweise={hinweisEinstellung}
+          onHinweise={setHinweisEinstellung}
+          erinnerungsHinweise={erinnerungsHinweise}
+          onErinnerungsHinweise={setErinnerungsHinweise}
+          hinweiseOhneInhalt={hinweiseOhneInhalt}
+          onHinweiseOhneInhalt={setHinweiseOhneInhalt}
+          version={__VERSION__}
+          onUpdatesSuchen={
+            desktop
+              ? async () => {
+                  try {
+                    const u = await update.suchen(true)
+                    if (u) return `Babsy Mail ${u.version} ist verfügbar — siehe Leiste oben.`
+                    return 'Sie haben die neueste Version.'
+                  } catch (e) {
+                    return e instanceof Error ? e.message : String(e)
+                  }
+                }
+              : undefined
+          }
+        />
+      )}
+      {postausgangOffen && (
+        <Postausgang
+          liste={ausgang.liste}
+          offline={offline !== null}
+          onSenden={() => void ausgang.senden()}
+          onLoeschen={(id) => void ausgang.loeschen(id)}
+          onSchliessen={() => setPostausgangOffen(false)}
         />
       )}
       {geoeffnet && (
@@ -1105,6 +1211,34 @@ export function App() {
           onLoeschen={() => p.offen?.kontakt && p.loeschen(p.offen.kontakt)}
           onSchliessen={() => p.setOffen(null)}
         />
+      )}
+      {abmeldeFrage !== null && (
+        <Fenster titel="Abmelden" onSchliessen={() => setAbmeldeFrage(null)} breite={460} hoehe={230}>
+          <div className="serienfrage">
+            <p>
+              Im Postausgang {abmeldeFrage === 1 ? 'liegt eine Nachricht, die' : `liegen ${abmeldeFrage} Nachrichten, die`} noch nicht gesendet{' '}
+              {abmeldeFrage === 1 ? 'wurde' : 'wurden'}. Beim Abmelden {abmeldeFrage === 1 ? 'geht sie' : 'gehen sie'} verloren.
+            </p>
+            <div className="sf-knoepfe">
+              <button
+                type="button"
+                onClick={() => {
+                  setAbmeldeFrage(null)
+                  setBackstage(false)
+                  setPostausgangOffen(true)
+                }}
+              >
+                Postausgang anzeigen
+              </button>
+              <button type="button" onClick={() => void abmelden(true)}>
+                Trotzdem abmelden
+              </button>
+              <button type="button" className="tf-haupt" onClick={() => setAbmeldeFrage(null)}>
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </Fenster>
       )}
       {a.listeFrage && (
         <Fenster titel="Liste löschen" onSchliessen={() => a.setListeFrage(null)} breite={420} hoehe={200}>

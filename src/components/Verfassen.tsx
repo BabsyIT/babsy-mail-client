@@ -39,6 +39,9 @@ import type { EntwurfArt, EntwurfDaten, MailQuelle } from '../data/quelle.ts'
 import type { Mailbox } from '../data/types.ts'
 import type { AdressbuchLader } from '../data/adressbuch.ts'
 import { namenPruefen, type Adressbucheintrag } from '../lib/personen.ts'
+import { istLokal, lokaleId, lokalerEntwurf } from '../lib/offline.ts'
+import { Offline } from '../data/cockpit.ts'
+import { postausgang } from '../data/postausgang.ts'
 import { Adressbuch } from './Adressbuch.tsx'
 import { Adressfeld } from './Adressfeld.tsx'
 import { groesse } from '../lib/darstellung.ts'
@@ -52,13 +55,16 @@ export interface OffenerEntwurf {
   mailbox: string
   id: string
   art: EntwurfArt
+  /** Nur bei Entwürfen ohne Verbindung (`lokal:…`): Worauf sie antworten. */
+  bezugId?: string
 }
 
 interface Props {
   quelle: MailQuelle
   entwurf: OffenerEntwurf
   postfaecher: Mailbox[]
-  onGesendet: (von: string) => void
+  /** `wartet`: ohne Verbindung in den Postausgang gelegt statt gesendet. */
+  onGesendet: (von: string, wartet?: boolean) => void
   /** `true`, wenn der Entwurf im Ordner «Entwürfe» liegen bleibt. */
   onSchliessen: (gespeichert: boolean) => void
   onHinweis: (text: string) => void
@@ -148,8 +154,13 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
 
   useEffect(() => {
     let aktiv = true
-    quelle
-      .entwurf(entwurf.mailbox, entwurf.id)
+    // Ohne Verbindung angefangen: Das Zitat kommt aus der gemerkten Nachricht.
+    const laden = istLokal(entwurf.id)
+      ? (entwurf.bezugId ? quelle.nachricht(entwurf.mailbox, entwurf.bezugId).catch(() => null) : Promise.resolve(null)).then((n) =>
+          lokalerEntwurf(entwurf.id, entwurf.art, n, entwurf.mailbox),
+        )
+      : quelle.entwurf(entwurf.mailbox, entwurf.id)
+    laden
       .then((d) => {
         if (!aktiv) return
         setDaten(d)
@@ -161,7 +172,10 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
     return () => {
       aktiv = false
     }
-  }, [quelle, entwurf.mailbox, entwurf.id, onHinweis])
+  }, [quelle, entwurf.mailbox, entwurf.id, entwurf.art, entwurf.bezugId, onHinweis])
+
+  const lokal = istLokal(id)
+  const OHNE_VERBINDUNG = 'Ohne Verbindung lässt sich der Entwurf nicht im Postfach ablegen. «Senden» legt ihn in den Postausgang.'
 
   const dok = () => rahmen.current?.contentDocument ?? null
 
@@ -199,14 +213,35 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
       return
     }
     return mitWarten('Wird gesendet …', async () => {
-      await quelle.entwurfSpeichern(mailbox, id, inhalt())
-      await quelle.entwurfSenden(mailbox, id)
-      onGesendet(mailbox)
+      const eintrag = {
+        id: lokal ? id : lokaleId(),
+        mailbox,
+        art: entwurf.art,
+        bezugId: entwurf.bezugId,
+        entwurfId: lokal ? undefined : id,
+        inhalt: inhalt(),
+        zeit: new Date().toISOString(),
+      }
+      if (lokal) {
+        await postausgang.ablegen(eintrag)
+        return onGesendet(mailbox, true)
+      }
+      try {
+        await quelle.entwurfSpeichern(mailbox, id, eintrag.inhalt)
+        await quelle.entwurfSenden(mailbox, id)
+        onGesendet(mailbox)
+      } catch (e) {
+        // Verbindung weg: wie Outlook in den Postausgang, nicht verlieren.
+        if (!(e instanceof Offline)) throw e
+        await postausgang.ablegen(eintrag)
+        onGesendet(mailbox, true)
+      }
     })
   }
 
   const speichern = () =>
     mitWarten('Wird gespeichert …', async () => {
+      if (lokal) return onHinweis(OHNE_VERBINDUNG)
       await quelle.entwurfSpeichern(mailbox, id, inhalt())
       geaendert.current = false
       ungesichert.current = false
@@ -216,6 +251,7 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
 
   const anfuegen = () =>
     mitWarten('Wird angefügt …', async () => {
+      if (lokal) return onHinweis('Anlagen lassen sich erst wieder mit Verbindung zum Cockpit anfügen.')
       const namen = await quelle.anlagenAnfuegen(mailbox, id)
       if (!namen.length) return
       const neu = await quelle.entwurf(mailbox, id)
@@ -238,6 +274,7 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
     if (neu === mailbox) return
     if (entwurf.art !== 'new') return onHinweis('Antworten gehen aus dem Postfach, in dem die Nachricht liegt.')
     if (daten?.attachments.length) return onHinweis('Entfernen Sie zuerst die Anlagen, um den Absender zu wechseln.')
+    if (lokal) return setMailbox(neu)
     return mitWarten('Absender wird gewechselt …', async () => {
       const neueId = await quelle.entwurfAnlegen(neu, 'new')
       await quelle.entwurfSpeichern(neu, neueId, inhalt())
@@ -254,7 +291,7 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
     mitWarten('Wird verworfen …', async () => {
       // Einmal ausdrücklich gespeichert, bleibt der Entwurf in dieser Fassung.
       if (behalten.current) return onSchliessen(true)
-      await quelle.entwurfVerwerfen(mailbox, id).catch(() => {})
+      if (!lokal) await quelle.entwurfVerwerfen(mailbox, id).catch(() => {})
       onSchliessen(false)
     })
 
@@ -262,7 +299,7 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
   // oder ein geschlossenes Hauptfenster kostet so höchstens zwei Minuten Text.
   const sichernRef = useRef<() => void>(() => {})
   sichernRef.current = () => {
-    if (!ungesichert.current || beschaeftigt || !daten) return
+    if (!ungesichert.current || beschaeftigt || !daten || lokal) return
     ungesichert.current = false
     quelle.entwurfSpeichern(mailbox, id, inhalt()).catch(() => (ungesichert.current = true))
   }
@@ -287,6 +324,7 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
 
   const speichernUndSchliessen = () =>
     mitWarten('Wird gespeichert …', async () => {
+      if (lokal) return onHinweis(OHNE_VERBINDUNG)
       await quelle.entwurfSpeichern(mailbox, id, inhalt())
       onSchliessen(true)
     })
