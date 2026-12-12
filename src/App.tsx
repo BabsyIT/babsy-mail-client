@@ -802,6 +802,7 @@ export function App() {
                   onLoeschen={() => loesche()}
                   onAnlage={anlage(detail?.id ?? '')}
                   onBilderLaden={() => setBilderFuer(ausgewaehlt)}
+                  bilderErlaubt={!!detail && bilderFuer === detail.id}
                 />
               )}
             </div>

@@ -14,7 +14,7 @@ import {
 import type { Anlage, MessageDetail } from '../data/types.ts'
 import { groesse, langzeit } from '../lib/darstellung.ts'
 import { useKategorien } from '../lib/einstellungen.ts'
-import { kategorieFarbe, type Kategorie } from '../lib/mailansicht.ts'
+import { kategorieFarbe, mailCsp, type Kategorie } from '../lib/mailansicht.ts'
 
 interface Props {
   nachricht: MessageDetail | null
@@ -30,6 +30,8 @@ interface Props {
   onAnlage: (a: Anlage, speichern: boolean) => void
   /** Blockierte Bilder dieser Nachricht nachladen. */
   onBilderLaden?: () => void
+  /** Die Person hat «Bilder herunterladen» gewählt: Bilder über https erlaubt. */
+  bilderErlaubt?: boolean
   /** Im eigenen Fenster ohne Rahmen um den Kopf. */
   imFenster?: boolean
   /** Kategorien mit Farben aus dem Postfach; fehlt im eigenen Fenster, dann die eigene Liste. */
@@ -39,13 +41,15 @@ interface Props {
 /**
  * Der Mailtext läuft in einem `iframe` ohne Skriptrechte (`sandbox` ohne
  * `allow-scripts`). Das Cockpit bereinigt das HTML schon serverseitig; die
- * Sandbox ist die zweite Wand, falls dort etwas durchrutscht.
+ * Sandbox ist die zweite Wand, falls dort etwas durchrutscht. Die eigene
+ * CSP (vor allem anderen im Kopf, damit sie für alles danach gilt) hält
+ * fremde Bilder zurück, bis die Person sie freigibt.
  */
-function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number): string {
+function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number, bilderErlaubt: boolean): string {
   // Durchsichtig statt fest: Sonst stünde der Text in «Dunkelgrau» in einem
   // schwarzen Kasten auf grauem Grund.
   const farben = dunkel ? 'background:transparent;color:#e8e8e8;' : 'background:transparent;color:#1f2323;'
-  return `<!doctype html><html><head><meta charset="utf-8"><base target="_blank">
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${mailCsp(bilderErlaubt)}"><base target="_blank">
 <style>
   html,body{margin:0;${farben}}
   html{zoom:${zoom / 100}}
@@ -172,7 +176,7 @@ export function Lesebereich(p: Props) {
         className="lb-text"
         title="Nachrichtentext"
         sandbox="allow-popups allow-popups-to-escape-sandbox"
-        srcDoc={mailDokument(n, p.dunkel, p.zoom)}
+        srcDoc={mailDokument(n, p.dunkel, p.zoom, p.bilderErlaubt ?? false)}
       />
     </section>
   )

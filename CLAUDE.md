@@ -33,8 +33,17 @@ Guidelines. Daten kommen aus dem Management Cockpit
   Braucht das Programm eine neue Cockpit-Route, muss sie erst in `main`
   sein — bis dahin mit verständlichem Hinweis zurückfallen (siehe 404 in
   `src/data/cockpit.ts`).
-- **Abmelden löscht nur das lokale Token**, nicht die Sitzung im Cockpit —
-  die teilt sich das Programm mit der Cockpit-App auf dem Telefon.
+- **Abmelden** beendet die Sitzung dieses Tokens im Cockpit
+  (`POST /api/mobile/logout`, ohne Rücksicht auf 404 für ältere Cockpits
+  oder fehlende Verbindung), löscht das lokale Token und die geöffneten
+  Anlagen im Temp-Ordner. Die Cockpit-App auf dem Telefon hat ein eigenes
+  Token und bleibt angemeldet.
+- **Anlagen:** Ausführbares (`ausfuehrbar()` in `cockpit.rs`) öffnet das
+  Programm nie; gespeicherte und geöffnete Anlagen bekommen die Markierung
+  «aus dem Internet» (Windows `Zone.Identifier`, macOS `com.apple.quarantine`).
+- **Bilder im Mailtext** sperrt zusätzlich eine CSP im `srcdoc` des
+  Lesebereichs (`mailCsp` in `src/lib/mailansicht.ts`); `https:` erst nach
+  «Bilder herunterladen».
 
 ## Befehle
 

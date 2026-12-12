@@ -104,7 +104,13 @@ fn schreibe_privat(datei: &std::path::Path, inhalt: &[u8]) -> std::io::Result<()
 
 #[cfg(not(unix))]
 fn schreibe_privat(datei: &std::path::Path, inhalt: &[u8]) -> std::io::Result<()> {
-    // Unter Windows liegt der Konfigurationsordner im Benutzerprofil, das
-    // andere Konten ohnehin nicht lesen dürfen.
+    // Unter Windows liegt der Konfigurationsordner unter %APPDATA% im
+    // Benutzerprofil. Dessen Grundrechte (geerbte ACL) lassen nur die Person
+    // selbst, SYSTEM und Administratoren hinein — andere normale Konten
+    // nicht. Eine eigene, engere ACL bräuchte die Windows-API (eigene
+    // Abhängigkeit) und schützt nicht vor Administratoren, die ohnehin alles
+    // lesen. Praktisch kommt dieser Weg kaum vor: Die Windows-
+    // Anmeldeinformationen sind immer da. Wer das Profil umgebogen hat
+    // (Ordnerumleitung auf ein Netzlaufwerk), sollte dort die Rechte prüfen.
     std::fs::write(datei, inhalt)
 }
