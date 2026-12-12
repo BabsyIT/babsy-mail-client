@@ -1,6 +1,7 @@
 //! Einstieg des Desktop-Programms. Die Oberfläche lebt im Webview (`src/`);
 //! Rust hält die Anmeldung, das Sitzungstoken und alle Anfragen ans Cockpit.
 
+mod ablage;
 mod anmeldung;
 mod cockpit;
 mod sitzung;
@@ -18,6 +19,10 @@ pub struct Zustand {
     http: reqwest::Client,
     /// Ersatzort für das Token, wenn kein Schlüsselbund da ist.
     ordner: Option<PathBuf>,
+    /// Verschlüsselte Offline-Ablage und Postausgang.
+    ablage: ablage::Ablage,
+    /// Zwei Fenster legen gleichzeitig in den Postausgang: nacheinander.
+    postausgang_sperre: Mutex<()>,
 }
 
 #[tauri::command]
@@ -25,15 +30,43 @@ fn sitzung(zustand: State<'_, Zustand>) -> Option<SitzungInfo> {
     zustand.sitzung.lock().unwrap().as_ref().map(SitzungInfo::from)
 }
 
-/// Meldet dieses Gerät ab: zuerst im Cockpit (das Token wird dort ungültig,
-/// auch wenn hier eine Kopie überlebt hätte), dann lokal. Das Cockpit
-/// beendet dabei nur die Sitzung dieses Tokens; die Cockpit-App auf dem
-/// Telefon hat ihre eigene. Ältere Cockpits kennen die Route nicht (404) —
-/// und offline geht es auch: Abmelden klappt lokal immer.
+/// Meldet dieses Gerät ab: lokal und im Cockpit. Das Cockpit beendet dabei
+/// nur die Sitzung dieses Tokens (das Token wird dort ungültig, auch wenn hier
+/// eine Kopie überlebt hätte); die Cockpit-App auf dem Telefon hat ihre eigene
+/// und bleibt angemeldet. Ältere Cockpits kennen die Route nicht (404) — und
+/// offline geht es auch: Abmelden klappt lokal immer.
+///
+/// Die Offline-Ablage und die geöffneten Anlagen im Temp-Ordner gehen mit:
+/// Nach dem Abmelden liegt keine Mail mehr hier. Damit geht auch der
+/// Postausgang verloren. Liegt dort noch etwas, meldet der Befehl
+/// `postausgang:<Anzahl>` und tut nichts, bis die Oberfläche nachgefragt hat
+/// und mit `trotzdem` wiederkommt. Die Prüfung liegt hier und nicht nur in der
+/// Oberfläche, damit keine Mail verloren geht, die ein Verfassen-Fenster gerade
+/// erst abgelegt hat.
 #[tauri::command]
-async fn abmelden(app: tauri::AppHandle, zustand: State<'_, Zustand>) -> Result<(), String> {
-    let s = zustand.sitzung.lock().unwrap().take();
-    sitzung::vergessen(&zustand.ordner);
+async fn abmelden(
+    app: tauri::AppHandle,
+    zustand: State<'_, Zustand>,
+    trotzdem: Option<bool>,
+) -> Result<(), String> {
+    // Die Sperren (std::sync::Mutex) dürfen nicht über ein `.await` gehalten
+    // werden — deshalb alles Lokale in diesem Block, das Cockpit danach.
+    let s = {
+        let _sperre = zustand.postausgang_sperre.lock().unwrap();
+        if !trotzdem.unwrap_or(false) {
+            let konto = zustand.sitzung.lock().unwrap().as_ref().map(|s| s.email.clone());
+            if let Some(konto) = konto {
+                let offen = zustand.ablage.postausgang(&konto).len();
+                if offen > 0 {
+                    return Err(format!("postausgang:{offen}"));
+                }
+            }
+        }
+        let s = zustand.sitzung.lock().unwrap().take();
+        sitzung::vergessen(&zustand.ordner);
+        zustand.ablage.vergessen();
+        s
+    };
     cockpit::anlagen_aufraeumen(&app);
     if let Some(s) = s {
         let _ = zustand
@@ -104,16 +137,24 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let ordner = app.path().app_config_dir().ok();
             let http = reqwest::Client::builder()
                 .user_agent(concat!("BabsyMail/", env!("CARGO_PKG_VERSION")))
+                // Ohne Netz soll die Ablage rasch einspringen, nicht erst
+                // nach einer Minute.
+                .connect_timeout(std::time::Duration::from_secs(8))
                 .timeout(std::time::Duration::from_secs(60))
                 .build()?;
             app.manage(Zustand {
                 sitzung: Mutex::new(sitzung::laden(&ordner)),
                 anmeldung: Default::default(),
                 http,
+                ablage: ablage::Ablage::neu(app.path().app_cache_dir().ok(), ordner.clone()),
+                postausgang_sperre: Mutex::new(()),
                 ordner,
             });
 
@@ -139,6 +180,9 @@ pub fn run() {
             anmeldung::anmelden,
             anmeldung::anmeldung_abbrechen,
             cockpit::cockpit,
+            cockpit::postausgang,
+            cockpit::postausgang_ablegen,
+            cockpit::postausgang_entfernen,
             cockpit::anlage_speichern,
             cockpit::anlage_oeffnen,
             cockpit::anlagen_anfuegen,

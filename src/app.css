@@ -2130,3 +2130,1956 @@ button:focus-visible,
   align-items: center;
   gap: 8px;
 }
+
+/* ── Kalender (Etappe 3) ─────────────────────────────────────── */
+
+.kalender {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+  margin: 0 0 8px 0;
+}
+
+.kal-seite {
+  width: 232px;
+  overflow: auto;
+  padding: 8px 6px;
+  border-radius: 8px;
+  background: var(--flaeche);
+}
+
+.kal-navigator {
+  padding: 0 4px 10px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.kn-kopf {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 2px 6px;
+  font-weight: 600;
+}
+
+.kn-kopf span {
+  flex: 1;
+}
+
+.kn-kopf button,
+.kal-pfeil {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.kn-kopf button:hover,
+.kal-pfeil:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.kn-raster {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 12px;
+}
+
+.kn-wochentag {
+  padding: 2px 0 4px;
+  color: var(--colorNeutralForeground3);
+}
+
+.kn-tag {
+  height: 26px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kn-tag:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.kn-fremd {
+  color: var(--colorNeutralForeground4);
+}
+
+.kn-gezeigt {
+  background: var(--auswahl);
+}
+
+.kn-heute {
+  background: #00808b;
+  color: #fff;
+  font-weight: 600;
+}
+
+.kal-liste {
+  padding: 8px 4px;
+}
+
+.kl-titel {
+  padding: 8px 2px 4px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+}
+
+.kl-eintrag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.kl-eintrag:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.kl-eintrag input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kl-farbe {
+  width: 14px;
+  height: 14px;
+  border: 2px solid;
+  border-radius: 3px;
+  flex: none;
+}
+
+.kl-eintrag input:focus-visible + .kl-farbe {
+  outline: 2px solid var(--colorStrokeFocus2);
+}
+
+.kl-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kal-haupt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 8px;
+  background: var(--karte);
+  box-shadow: var(--shadow4);
+  overflow: hidden;
+}
+
+.kal-kopf {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.kal-heute {
+  margin-right: 6px;
+  padding: 4px 12px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kal-heute:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.kal-titel {
+  margin: 0 0 0 8px;
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.kal-laedt {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--colorNeutralForeground3);
+}
+
+/* Termine */
+
+.kal-termin {
+  --kal-farbe: #009fad;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 2px 4px 2px 6px;
+  border-left: 4px solid var(--kal-farbe);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--kal-farbe) 22%, var(--karte));
+  color: var(--colorNeutralForeground1);
+  font-size: 12px;
+  line-height: 15px;
+  cursor: default;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.kal-termin:focus-visible {
+  outline: 2px solid var(--colorStrokeFocus2);
+}
+
+.kal-gewaehlt {
+  box-shadow: 0 0 0 2px var(--colorNeutralForeground1) inset;
+}
+
+.kal-free,
+.kal-workingElsewhere {
+  background: var(--karte);
+  border: 1px solid var(--kal-farbe);
+  border-left-width: 4px;
+}
+
+.kal-tentative {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--kal-farbe) 22%, var(--karte)) 0 6px, var(--karte) 6px 10px);
+}
+
+.kal-oof {
+  border-left-color: #a71a80;
+}
+
+/* Noch nicht beantwortete Einladung: gestrichelt wie in Outlook. */
+.kal-offen {
+  border: 1px dashed var(--kal-farbe);
+  border-left-width: 4px;
+  background: var(--karte);
+}
+
+.kal-abgesagt .kal-betreff {
+  text-decoration: line-through;
+}
+
+.kal-betreff {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.kal-zeit {
+  font-weight: 400;
+}
+
+.kal-ort {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--colorNeutralForeground2);
+}
+
+.kal-symbol {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  width: 12px;
+  height: 12px;
+  opacity: 0.7;
+}
+
+.kal-symbol + .kal-symbol {
+  right: 17px;
+}
+
+.kal-symbol + .kal-symbol + .kal-symbol {
+  right: 31px;
+}
+
+/* Tag, Arbeitswoche, Woche */
+
+.kal-stunden {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.ks-tageskopf,
+.ks-ganztags {
+  display: flex;
+  border-bottom: 1px solid var(--linie);
+}
+
+.ks-kw {
+  width: 56px;
+  flex: none;
+  padding: 6px 4px;
+  font-size: 11px;
+  color: var(--colorNeutralForeground3);
+  text-align: center;
+}
+
+.ks-spalten {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.ks-tag {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border-left: 1px solid var(--linie);
+}
+
+.ks-zahl {
+  font-size: 20px;
+  font-weight: 300;
+}
+
+.ks-name {
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+}
+
+.ks-heute .ks-zahl,
+.ks-heute .ks-name {
+  color: #00808b;
+  font-weight: 600;
+}
+
+.ks-balken {
+  position: relative;
+  min-height: 24px;
+  padding: 1px 0;
+  row-gap: 2px;
+}
+
+.ks-balken .kal-termin,
+.km-balken .kal-termin,
+.km-liste .kal-termin {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  margin: 0 2px;
+  height: 20px;
+}
+
+.ks-balken .kal-symbol,
+.km-balken .kal-symbol,
+.km-liste .kal-symbol {
+  position: static;
+  margin-left: 4px;
+}
+
+.ks-rollen {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ks-uhr {
+  width: 56px;
+  flex: none;
+}
+
+.ks-stunde {
+  box-sizing: border-box;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--colorNeutralForeground3);
+  text-align: right;
+  transform: translateY(-7px);
+}
+
+.ks-raster {
+  position: relative;
+  /* Stundenlinien voll, Halbstunden gepunktet. */
+  background:
+    repeating-linear-gradient(to bottom, var(--linie) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(to bottom, transparent 0 24px, color-mix(in srgb, var(--linie) 50%, transparent) 24px 25px, transparent 25px 48px);
+}
+
+.ks-spalte {
+  position: relative;
+  border-left: 1px solid var(--linie);
+}
+
+/* Arbeitszeit 8–17 Uhr hell, der Rest leicht getönt — wie Outlook. */
+.ks-spalte {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--flaeche) 70%, transparent) 0 384px,
+    transparent 384px 816px,
+    color-mix(in srgb, var(--flaeche) 70%, transparent) 816px
+  );
+}
+
+.ks-spalte:not(.ks-arbeitstag) {
+  background: color-mix(in srgb, var(--flaeche) 70%, transparent);
+}
+
+.ks-zeitwahl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--auswahl);
+}
+
+.ks-jetzt {
+  position: absolute;
+  left: -4px;
+  right: 0;
+  height: 2px;
+  background: #a71a80;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ks-jetzt::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #a71a80;
+}
+
+.ks-ziehhinweis {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--colorNeutralForeground1);
+  color: var(--karte);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* Monat */
+
+.kal-monat {
+  display: grid;
+  grid-template-rows: auto repeat(6, minmax(0, 1fr));
+  flex: 1;
+  min-height: 0;
+}
+
+.km-kopf {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--linie);
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+}
+
+.km-kopf span {
+  padding: 4px 8px;
+}
+
+.km-woche {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  border-bottom: 1px solid var(--linie);
+}
+
+.km-tage {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-area: 1 / 1;
+  min-height: 0;
+}
+
+.km-balken {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: 20px;
+  row-gap: 0;
+  grid-area: 1 / 1;
+  align-self: start;
+  margin-top: 24px;
+  pointer-events: none;
+}
+
+.km-balken .kal-termin {
+  pointer-events: auto;
+}
+
+.km-tag {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--linie);
+}
+
+.km-fremd {
+  background: color-mix(in srgb, var(--flaeche) 60%, transparent);
+}
+
+.km-datum {
+  align-self: flex-start;
+  margin: 2px 4px;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.km-heute .km-datum {
+  background: #00808b;
+  color: #fff;
+  font-weight: 600;
+}
+
+.km-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+}
+
+.km-mehr {
+  border: 0;
+  background: transparent;
+  color: var(--colorBrandForegroundLink);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 0 6px;
+  cursor: pointer;
+}
+
+/* Terminfenster */
+
+.terminfenster {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.tf-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--linie);
+  background: var(--flaeche);
+}
+
+.tf-band button,
+.tf-frage-knoepfe button,
+.sf-knoepfe button,
+.er-knoepfe button,
+.er-erneut button,
+.einladung button,
+.tp-kopf button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tf-band button:hover,
+.einladung button:hover,
+.tp-kopf button:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.tf-band button[aria-pressed='true'],
+.einladung button[aria-pressed='true'] {
+  background: var(--auswahl);
+}
+
+.tf-frage-knoepfe button,
+.sf-knoepfe button,
+.er-knoepfe button,
+.er-erneut button {
+  border-color: var(--colorNeutralStroke1);
+  background: var(--karte);
+}
+
+button.tf-haupt,
+.tf-band button.tf-haupt {
+  border-color: #00808b;
+  background: #00808b;
+  color: #fff;
+}
+
+button.tf-haupt:hover {
+  background: #006a73;
+}
+
+.tf-trenner {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 4px;
+  background: var(--linie);
+}
+
+.tf-auswahl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.tf-info {
+  padding: 6px 12px;
+  background: color-mix(in srgb, #009fad 12%, var(--karte));
+  font-size: 13px;
+}
+
+.tf-fehler {
+  padding: 6px 12px;
+  background: color-mix(in srgb, #c50f1f 12%, var(--karte));
+  color: var(--colorPaletteRedForeground1);
+  font-size: 13px;
+}
+
+.tf-formular {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  padding: 10px 14px;
+}
+
+.tf-zeile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tf-zeile > span:first-child {
+  width: 92px;
+  flex: none;
+  color: var(--colorNeutralForeground2);
+}
+
+.tf-zeile input:not([type='checkbox']):not([type='date']):not([type='time']),
+.tf-text,
+.tf-frage textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+}
+
+.tf-zeit {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.tf-zeit input,
+.tf-auswahl select,
+.seriefenster input,
+.seriefenster select,
+.er-erneut select {
+  padding: 4px 6px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+}
+
+.tf-ganztags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tf-serie > span:last-child,
+.tf-teams em {
+  color: var(--colorNeutralForeground2);
+}
+
+.tf-kategorien > span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.tf-kategorie {
+  padding: 2px 8px;
+  border: 1px solid var(--kat);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tf-kategorie[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--kat) 35%, var(--karte));
+}
+
+.tf-teilnehmende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding-left: 102px;
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+}
+
+.tf-text {
+  flex: 1;
+  min-height: 120px;
+  resize: none;
+}
+
+.tf-frage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 420px;
+  transform: translate(-50%, -50%);
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--karte);
+  box-shadow: var(--shadow28);
+  z-index: 10;
+}
+
+.tf-frage p {
+  margin: 0 0 8px;
+}
+
+.tf-frage textarea {
+  width: 100%;
+  height: 90px;
+  box-sizing: border-box;
+  resize: none;
+}
+
+.tf-frage-knoepfe,
+.sf-knoepfe {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* Terminplanung */
+
+.terminplanung {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 14px;
+}
+
+.tp-kopf {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-auto {
+  margin-left: auto;
+  border-color: var(--colorNeutralStroke1) !important;
+}
+
+.tp-raster {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  row-gap: 3px;
+  font-size: 12px;
+}
+
+.tp-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-right: 8px;
+  line-height: 22px;
+}
+
+.tp-stunden {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  color: var(--colorNeutralForeground3);
+}
+
+.tp-zeile {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--tp-spalten), 1fr);
+  height: 22px;
+  border: 1px solid var(--linie);
+  cursor: pointer;
+}
+
+.tp-feld {
+  display: inline-block;
+  min-width: 10px;
+  height: 100%;
+  border-right: 1px solid color-mix(in srgb, var(--linie) 40%, transparent);
+}
+
+.tp-legende .tp-feld {
+  width: 14px;
+  height: 10px;
+  margin: 0 4px 0 10px;
+  vertical-align: middle;
+}
+
+.tp-gebucht {
+  background: #4f6bed;
+}
+
+.tp-vorbehalt {
+  background: repeating-linear-gradient(135deg, #4f6bed 0 3px, transparent 3px 6px);
+}
+
+.tp-abwesend {
+  background: #a71a80;
+}
+
+.tp-anderswo {
+  background: repeating-linear-gradient(90deg, #8a8886 0 2px, transparent 2px 4px);
+}
+
+.tp-unbekannt {
+  background: repeating-linear-gradient(135deg, var(--linie) 0 2px, transparent 2px 5px);
+}
+
+.tp-marke {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  border: 2px solid #00808b;
+  background: color-mix(in srgb, #00808b 12%, transparent);
+  pointer-events: none;
+}
+
+.tp-legende {
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+}
+
+/* Seriendialog */
+
+.seriefenster {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  overflow: auto;
+  padding: 12px 14px;
+  box-sizing: border-box;
+}
+
+.seriefenster fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--linie);
+  border-radius: 6px;
+}
+
+.seriefenster legend {
+  padding: 0 4px;
+  color: var(--colorNeutralForeground2);
+}
+
+.seriefenster input[type='number'] {
+  width: 52px;
+}
+
+.sf-muster {
+  flex-wrap: nowrap !important;
+}
+
+.sf-arten {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 14px;
+  border-right: 1px solid var(--linie);
+}
+
+.sf-details,
+.sf-ende {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sf-tage {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 4px 12px;
+}
+
+/* Erinnerungen */
+
+.erinnerungen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 10px 12px;
+  box-sizing: border-box;
+}
+
+.er-kopf {
+  display: flex;
+  gap: 10px;
+  color: var(--colorNeutralForeground1);
+}
+
+.er-kopf svg {
+  color: #00808b;
+  flex: none;
+}
+
+.er-liste {
+  flex: 1;
+  border-collapse: collapse;
+  border: 1px solid var(--linie);
+  font-size: 13px;
+  display: block;
+  overflow: auto;
+}
+
+.er-liste thead,
+.er-liste tbody {
+  display: table;
+  width: 100%;
+}
+
+.er-liste th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--colorNeutralForeground2);
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.er-liste td {
+  padding: 4px 8px;
+}
+
+.er-liste tr[aria-selected='true'] td {
+  background: var(--auswahl);
+}
+
+.er-knoepfe,
+.er-erneut {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.er-knoepfe span {
+  flex: 1;
+}
+
+.er-erneut label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  font-size: 12px;
+}
+
+/* Einladung im Lesebereich */
+
+.einladung {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0 16px 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, #009fad 10%, var(--karte));
+  font-size: 13px;
+}
+
+.einladung-zeit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.einladung-zeit em {
+  margin-left: 6px;
+  color: #00808b;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.einladung-knoepfe {
+  display: flex;
+  gap: 2px;
+}
+
+.einladung-abgesagt {
+  background: color-mix(in srgb, #a71a80 10%, var(--karte));
+}
+
+/* Rückfrage bei Serien */
+
+.serienfrage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+}
+
+.serienfrage p {
+  margin: 0 0 4px;
+}
+
+/* ── Personen und Aufgaben (Etappe 4) ────────────────────────── */
+
+.personen,
+.aufgaben {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(260px, 340px) minmax(0, 1fr);
+  gap: 8px;
+  min-height: 0;
+  margin: 0 0 8px 0;
+}
+
+.po-postfach,
+.po-ordner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.po-postfach {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.po-postfach span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.po-ordner {
+  padding-left: 22px;
+}
+
+.al-liste,
+.al-neu {
+  padding-left: 6px;
+}
+
+.po-postfach:hover,
+.po-ordner:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.po-ordner.aktiv {
+  background: var(--auswahl);
+  font-weight: 600;
+}
+
+.po-ordner > span:not(.po-zahl) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.po-zahl {
+  margin-left: auto;
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.al-zahl {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #a71a80;
+  color: #fff;
+  text-align: center;
+  font-weight: 600;
+}
+
+.po-fehler {
+  padding: 2px 22px;
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+}
+
+.al-neu {
+  color: var(--colorBrandForegroundLink);
+}
+
+.al-eingabe {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid #009fad;
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+}
+
+.pers-liste,
+.pers-karte,
+.auf-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 8px;
+  background: var(--karte);
+  box-shadow: var(--shadow4);
+  overflow: hidden;
+}
+
+.pers-suche {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 10px 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+}
+
+.pers-suche input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.pers-titel {
+  margin: 6px 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pers-eintraege {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 8px;
+}
+
+.pers-buchstabe {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px 12px;
+  background: var(--karte);
+  border-bottom: 1px solid var(--linie);
+  color: #00808b;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.pers-buchstabe span {
+  color: var(--colorNeutralForeground3);
+  font-weight: 400;
+}
+
+.pers-eintrag {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-left: 3px solid transparent;
+  cursor: default;
+}
+
+.pers-eintrag:hover,
+.auf-zeile:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.pers-eintrag.gewaehlt,
+.auf-zeile.gewaehlt {
+  border-left-color: #009fad;
+  background: var(--auswahl);
+}
+
+.pers-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pers-name span,
+.pers-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pers-name small,
+.auf-text small {
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+}
+
+.pers-leer {
+  margin: 24px;
+  color: var(--colorNeutralForeground3);
+  text-align: center;
+}
+
+.pers-karte {
+  overflow: auto;
+}
+
+.visitenkarte {
+  padding: 20px 24px;
+}
+
+.vk-kopf {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.vk-kopf h2 {
+  margin: 4px 0 2px;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.vk-kopf p {
+  margin: 0 0 10px;
+  color: var(--colorNeutralForeground2);
+}
+
+.vk-aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vk-aktionen button,
+.auf-czeile button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.vk-aktionen button:hover:not(:disabled),
+.auf-czeile button:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.vk-aktionen button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.vk-abschnitt {
+  padding: 14px 0 6px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.vk-abschnitt h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.vk-zeile {
+  display: grid;
+  grid-template-columns: 20px 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+}
+
+.vk-label {
+  color: var(--colorNeutralForeground3);
+}
+
+.vk-wert {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.vk-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--colorBrandForegroundLink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vk-link:hover {
+  text-decoration: underline;
+}
+
+.vk-notizen {
+  margin: 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.vk-leer,
+.vk-hinweis {
+  margin: 4px 0;
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+}
+
+.vk-hinweis {
+  margin-top: 14px;
+}
+
+/* Kontaktfenster */
+
+.kf-formular {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
+}
+
+.kf-spalte {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kf-spalte .tf-zeile input[type='date'] {
+  padding: 4px 6px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+}
+
+.kf-adresse {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 10px 10px;
+  border: 1px solid var(--linie);
+  border-radius: 6px;
+}
+
+.kf-adresse legend {
+  padding: 0 4px;
+  color: var(--colorNeutralForeground2);
+}
+
+.kf-ort {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 4px;
+}
+
+.kf-adresse input,
+.kf-notizen textarea {
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+}
+
+.kf-notizen {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 4px;
+  color: var(--colorNeutralForeground2);
+}
+
+.kf-notizen textarea {
+  flex: 1;
+  min-height: 120px;
+  resize: none;
+  color: var(--colorNeutralForeground1);
+}
+
+/* Aufgaben */
+
+.auf-kopf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 0 0;
+}
+
+.auf-kopf .pers-titel {
+  flex: 1;
+}
+
+.auf-erledigte {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--colorNeutralForeground2);
+}
+
+.auf-neu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 10px 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: var(--flaeche);
+  color: #00808b;
+}
+
+.auf-neu input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--colorNeutralForeground1);
+  font: inherit;
+}
+
+.auf-hinweis {
+  margin: 4px 12px 8px;
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+}
+
+.auf-ueberfaellig {
+  color: #c50f1f;
+}
+
+.auf-zeile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--linie);
+}
+
+.auf-haken {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1.5px solid var(--colorNeutralForeground3);
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.auf-haken:hover {
+  border-color: #009fad;
+}
+
+.auf-haken[aria-checked='true'] {
+  border-color: #00808b;
+  background: #00808b;
+}
+
+.auf-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.auf-titel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auf-zeile.erledigt .auf-titel {
+  color: var(--colorNeutralForeground3);
+  text-decoration: line-through;
+}
+
+.auf-text small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.auf-text small span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.auf-notiz {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auf-rot {
+  color: #c50f1f;
+}
+
+.auf-wichtig {
+  color: #a71a80;
+}
+
+.auf-flagge {
+  color: #c50f1f;
+}
+
+.auf-czahl {
+  min-width: 28px;
+  padding: 2px 6px;
+  border-radius: 12px;
+  background: #a71a80;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+}
+
+.auf-detail {
+  overflow: auto;
+}
+
+.auf-detailinhalt {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.auf-dkopf {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 10px;
+  border-bottom: 1px solid var(--linie);
+}
+
+.auf-dtitel {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.auf-dtitel:hover,
+.auf-dtitel:focus {
+  border-color: var(--colorNeutralStroke1);
+  outline: none;
+}
+
+.auf-stern {
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--colorNeutralForeground3);
+  cursor: pointer;
+}
+
+.auf-stern.an {
+  color: #a71a80;
+}
+
+.auf-felder {
+  flex: none;
+}
+
+.auf-felder select,
+.auf-felder input[type='date'],
+.auf-felder input[type='datetime-local'] {
+  padding: 4px 6px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+}
+
+.auf-dnotiz {
+  flex: 1;
+  min-height: 120px;
+  margin: 4px 14px 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+.auf-dfuss {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-top: 1px solid var(--linie);
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+}
+
+.auf-dfuss button {
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.auf-dfuss button:hover {
+  background: var(--colorSubtleBackgroundHover);
+  color: #c50f1f;
+}
+
+.auf-cockpit {
+  grid-column: span 2;
+}
+
+/* Adressfeld und Adressbuch */
+
+.adressfeld {
+  position: relative;
+  flex: 1;
+  display: flex;
+}
+
+.af-liste {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  width: min(460px, 100%);
+  max-height: 320px;
+  margin: 2px 0 0;
+  padding: 4px 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 6px;
+  background: var(--karte);
+  box-shadow: var(--shadow16);
+}
+
+.af-liste li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 8px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.af-liste li.markiert {
+  background: var(--auswahl);
+}
+
+.af-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.af-quelle {
+  grid-row: span 2;
+  align-self: center;
+  color: var(--colorNeutralForeground3);
+  font-size: 11px;
+}
+
+.af-adresse {
+  color: var(--colorNeutralForeground2);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adressbuch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 10px 14px;
+}
+
+.ab-kopf {
+  display: flex;
+  gap: 8px;
+}
+
+.ab-kopf .pers-suche {
+  flex: 1;
+  margin: 0;
+}
+
+.ab-kopf select,
+.ab-felder input {
+  padding: 4px 6px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+}
+
+.ab-tabelle {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--linie);
+  border-radius: 4px;
+}
+
+.ab-zeile {
+  display: grid;
+  grid-template-columns: 1.2fr 1.4fr 1fr;
+  gap: 8px;
+  padding: 4px 8px;
+  cursor: default;
+}
+
+.ab-zeile span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ab-zeile:hover {
+  background: var(--colorSubtleBackgroundHover);
+}
+
+.ab-zeile.gewaehlt {
+  background: var(--auswahl);
+}
+
+.ab-felder {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 6px;
+}
+
+.ab-felder button {
+  padding: 4px 8px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.personen.ohne-ordner,
+.aufgaben.ohne-ordner {
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+}
+
+.auf-felder input[type='datetime-local'] {
+  flex: none;
+}
+
+/* ── Offline, Postausgang, Hinweise, Updates (Etappe 5) ─────── */
+.sl-offline {
+  color: #a4262c;
+  font-weight: 600;
+}
+
+.statusleiste button.sl-postausgang {
+  display: inline-block;
+  padding: 0 6px;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.infoleiste-update {
+  background: #e6f5f6;
+  border-bottom-color: var(--babsy-mint);
+}
+
+.infoleiste-update button {
+  border-color: #00808b;
+}
+
+.postausgang {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  height: 100%;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.pa-liste {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pa-liste th {
+  text-align: left;
+  font-weight: 600;
+  border-bottom: 1px solid var(--colorNeutralStroke2);
+  padding: 4px 8px;
+}
+
+.pa-liste td {
+  padding: 4px 8px;
+  vertical-align: top;
+}
+
+.pa-fehler {
+  color: #a4262c;
+  font-size: 12px;
+}
+
+.pa-leer {
+  color: var(--colorNeutralForeground3);
+}
+
+.pa-knoepfe {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.pa-knoepfe button,
+.pa-liste button {
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 3px;
+  background: var(--colorNeutralBackground1);
+  color: inherit;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+
+.pa-knoepfe button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.bs-erklaerung {
+  font-size: 13px;
+}
+
+.bs-hinweise {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.bs-hinweise label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bs-hinweise input {
+  accent-color: var(--babsy-mint);
+}
+
+.bs-adresse {
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+}
+
+.bs-designs + h2 {
+  margin-top: 20px;
+}

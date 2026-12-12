@@ -16,7 +16,9 @@ Guidelines. Daten kommen aus dem Management Cockpit
   `#a71a80`, Hellmint `#89cdd3`. Text auf Mint immer auf Mint-600 `#00808b`
   (Kontrast). Schrift Calibri, Ersatz Carlito (mitgeliefert).
 - **Datentypen** in `src/data/types.ts` bleiben deckungsgleich mit
-  `api/src/lib/services/mailbox.service.ts` im Cockpit.
+  `api/src/lib/services/mailbox.service.ts` im Cockpit, die Kalendertypen mit
+  `api/src/lib/services/postfach-kalender.ts`. Kalenderzeiten sind Schweizer
+  Wandzeit ohne Versatz (`2026-12-14T09:00:00`), nie UTC.
 - **Fremdes HTML** (Mailtexte, Zitate) nur in einem `iframe` mit `sandbox`
   ohne `allow-scripts` — nie mit `dangerouslySetInnerHTML`. Der Schreibbereich
   im Verfassen-Fenster hat zusätzlich `allow-same-origin` (zum Formatieren und
@@ -35,15 +37,29 @@ Guidelines. Daten kommen aus dem Management Cockpit
   `src/data/cockpit.ts`).
 - **Abmelden** beendet die Sitzung dieses Tokens im Cockpit
   (`POST /api/mobile/logout`, ohne Rücksicht auf 404 für ältere Cockpits
-  oder fehlende Verbindung), löscht das lokale Token und die geöffneten
-  Anlagen im Temp-Ordner. Die Cockpit-App auf dem Telefon hat ein eigenes
-  Token und bleibt angemeldet.
+  oder fehlende Verbindung; 5 s Zeitlimit), löscht das lokale Token, die
+  Offline-Ablage und die geöffneten Anlagen im Temp-Ordner. Die Cockpit-App
+  auf dem Telefon hat ein eigenes Token und bleibt angemeldet.
+  Liegt noch etwas im Postausgang, fragt das Programm vorher nach (der
+  Befehl `abmelden` verweigert ohne `trotzdem` mit `postausgang:<Anzahl>`).
 - **Anlagen:** Ausführbares (`ausfuehrbar()` in `cockpit.rs`) öffnet das
   Programm nie; gespeicherte und geöffnete Anlagen bekommen die Markierung
   «aus dem Internet» (Windows `Zone.Identifier`, macOS `com.apple.quarantine`).
 - **Bilder im Mailtext** sperrt zusätzlich eine CSP im `srcdoc` des
   Lesebereichs (`mailCsp` in `src/lib/mailansicht.ts`); `https:` erst nach
-  «Bilder herunterladen».
+  «Bilder herunterladen». Das gilt auch im eigenen Lesefenster.
+- **Desktopbenachrichtigungen** zeigen standardmässig keinen Inhalt
+  (Einstellung `hinweise.ohneInhalt`): Sie stehen auch auf dem Sperrbildschirm.
+- **CI:** Für `pull_request` nie eigene Läufer; fremde Actions immer auf den
+  vollen Commit gepinnt; `contents: write` nur in Release-Jobs.
+- **Offline:** `cockpit` merkt sich jede erfolgreiche GET-Antwort
+  verschlüsselt (`src-tauri/src/ablage.rs`) und liefert sie ohne Verbindung
+  mit `offline: <Zeit>`. Ohne Verbindung und ohne Ablage kommt der Fehler
+  `offline` (im Webview `Offline`). Schreibendes geht offline nie still
+  verloren: Mails in den Postausgang, alles andere zeigt den Fehler.
+- **Update-Schlüssel:** nur als GitHub-Secret, keine Kopie. Den öffentlichen
+  Schlüssel in `tauri.conf.json` nie ändern, ohne dass Stefan es will — sonst
+  nehmen installierte Programme keine Updates mehr an.
 
 ## Befehle
 

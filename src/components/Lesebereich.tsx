@@ -11,6 +11,7 @@ import {
   Important16Filled,
   MailRead20Regular,
 } from '@fluentui/react-icons'
+import type { ReactNode } from 'react'
 import type { Anlage, MessageDetail } from '../data/types.ts'
 import { groesse, langzeit } from '../lib/darstellung.ts'
 import { useKategorien } from '../lib/einstellungen.ts'
@@ -36,6 +37,8 @@ interface Props {
   imFenster?: boolean
   /** Kategorien mit Farben aus dem Postfach; fehlt im eigenen Fenster, dann die eigene Liste. */
   kategorien?: Kategorie[]
+  /** Unter dem Kopf, etwa die Einladungsleiste einer Besprechungsanfrage. */
+  zusatz?: ReactNode
 }
 
 /**
@@ -138,6 +141,7 @@ export function Lesebereich(p: Props) {
           <div className="lb-datum">{langzeit(new Date(n.receivedAt))}</div>
         </div>
       </div>
+      {p.zusatz}
       {n.blockedImages > 0 && p.onBilderLaden && (
         <button type="button" className="lb-bilder" onClick={p.onBilderLaden}>
           <ImageOff20Regular />

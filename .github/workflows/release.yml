@@ -7,12 +7,27 @@ name: Release
 # Version vergeben, bricht der Lauf ab — dann vor dem Überführen nach `main`
 # die Version erhöhen.
 #
-# Ablauf: erst ein Entwurf, dann bauen alle drei Systeme hinein, zuletzt wird
-# er veröffentlicht. So sieht niemand ein Release, dem noch Installer fehlen.
+# Ablauf: erst ein Entwurf, dann bauen alle Systeme hinein, zuletzt kommt
+# latest.json dazu und er wird veröffentlicht. So sieht niemand ein Release,
+# dem noch Installer fehlen — und kein installiertes Programm ein Update, das
+# es nicht laden kann.
+#
+# Signaturen:
+# - Updates: immer, mit TAURI_SIGNING_PRIVATE_KEY(_PASSWORD). Das Programm
+#   nimmt nur Updates an, die zum öffentlichen Schlüssel in tauri.conf.json
+#   passen.
+# - macOS (Developer ID + Beglaubigung): sobald die APPLE_*-Secrets gesetzt
+#   sind, sonst unsigniert. Siehe README, «Signieren».
+# - Windows: vorerst unsigniert (Entscheid 11.12.2026).
+#
+# Eigene Läufer: wie in build.yml über die Repo-Variable EIGENE_LAEUFER=ja,
+# nie für `pull_request` (dieser Workflow hat ohnehin keinen solchen Auslöser).
 #
 # Sicherheit: Fremde Actions sind auf den vollen Commit gepinnt (Version als
-# Kommentar). Das Token darf im Grundsatz nur lesen; Schreibrecht auf
-# `contents` (Release anlegen, Dateien hochladen) bekommt nur, wer es braucht.
+# Kommentar). Das Token darf im Grundsatz nur lesen; `contents: write`
+# (Release anlegen, Dateien hochladen) bekommen nur die Release-Jobs, die es
+# brauchen. Die Apple-Secrets sieht nur der eine Schritt, der signiert — nicht
+# npm ci und nicht die übrigen Schritte.
 
 on:
   push:
@@ -72,8 +87,11 @@ jobs:
           | Windows | `Babsy.Mail_…_x64-setup.exe` (oder `.msi`) |
           | macOS (Apple-Chip und Intel) | `Babsy.Mail_…_universal.dmg` |
           | Linux | `.deb` (Debian, Ubuntu), `.rpm` (Fedora) oder `.AppImage` |
+          | Linux ARM64 | `…_arm64.deb`, `…aarch64.rpm` oder `…_aarch64.AppImage` (falls vorhanden) |
 
-          Die Installer sind noch nicht signiert. Windows zeigt beim ersten Start «Der Computer wurde durch Windows geschützt» → *Weitere Informationen* → *Trotzdem ausführen*. macOS: Programm mit Rechtsklick → *Öffnen*.
+          Einmal installiert, aktualisiert sich Babsy Mail selbst (unter Linux die AppImage-, deb- und rpm-Fassung).
+
+          Windows ist noch nicht signiert: Beim ersten Start zeigt es «Der Computer wurde durch Windows geschützt» → *Weitere Informationen* → *Trotzdem ausführen*. Ist macOS noch nicht signiert: Programm mit Rechtsklick → *Öffnen*.
           TEXT
           )"
           echo "release_id=$(gh release view "v$VERSION" --json databaseId -q .databaseId)" >> "$GITHUB_OUTPUT"
@@ -90,15 +108,15 @@ jobs:
       matrix:
         include:
           - name: linux
-            os: ubuntu-22.04
+            os: '"ubuntu-22.04"'
             args: ''
           - name: windows
-            os: windows-latest
+            os: '"windows-latest"'
             args: ''
           - name: macos
-            os: macos-latest
+            os: ${{ vars.EIGENE_LAEUFER == 'ja' && github.event_name != 'pull_request' && '["self-hosted","macOS","mac-mini"]' || '"macos-latest"' }}
             args: '--target universal-apple-darwin'
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ fromJSON(matrix.os) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -124,19 +142,136 @@ jobs:
 
       - run: npm ci
 
+      # Nur wenn die Secrets da sind: Ein leeres APPLE_CERTIFICATE liesse
+      # Tauri das Signieren versuchen und scheitern. Die Prüfung sieht nur das
+      # Zertifikat und gibt ja/nein weiter — die Secrets selbst gehen nicht
+      # über $GITHUB_ENV an alle folgenden Schritte.
+      - name: Apple-Signatur vorhanden?
+        id: apple
+        if: matrix.name == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "Keine Apple-Secrets: macOS bleibt unsigniert."
+            echo "signieren=nein" >> "$GITHUB_OUTPUT"
+          else
+            echo "macOS wird signiert und beglaubigt."
+            echo "signieren=ja" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bauen
+        if: steps.apple.outputs.signieren != 'ja'
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.entwurf.outputs.release_id }}
+          # tauri.release.conf.json schaltet die signierten Update-Dateien ein.
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          # latest.json entsteht erst im letzten Schritt, wenn alle fertig sind.
+          includeUpdaterJson: false
+
+      - name: Bauen (macOS signiert)
+        if: steps.apple.outputs.signieren == 'ja'
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          releaseId: ${{ needs.entwurf.outputs.release_id }}
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          includeUpdaterJson: false
+
+      # Tauri importiert das Zertifikat in einen eigenen, temporären
+      # Schlüsselbund. Auf dem eigenen Mac mini darf der nach einem Abbruch
+      # nicht liegen bleiben (samt Zertifikat und im Suchpfad des Läufers).
+      - name: Temporären Schlüsselbund aufräumen
+        if: always() && matrix.name == 'macos' && steps.apple.outputs.signieren == 'ja'
+        run: |
+          security list-keychains -d user | tr -d '"' | sed 's/^[[:space:]]*//' | grep -i 'tauri' | while IFS= read -r k; do
+            echo "Entferne $k"
+            security delete-keychain "$k" || true
+          done
+          rm -f "$HOME"/Library/Keychains/tauri-build.keychain* 2>/dev/null || true
+
+  bauen-arm:
+    permissions:
+      contents: write
+    needs: entwurf
+    if: vars.EIGENE_LAEUFER == 'ja' && github.event_name != 'pull_request'
+    runs-on: [self-hosted, Linux, ARM64]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Systempakete für Tauri
+        run: |
+          pakete="libwebkit2gtk-4.1-dev librsvg2-dev patchelf libdbus-1-dev"
+          if pkg-config --exists webkit2gtk-4.1 librsvg-2.0 dbus-1 && command -v patchelf >/dev/null; then
+            echo "Alles da."
+          elif sudo -n true 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y $pakete
+          else
+            echo "::error::Auf dem Läufer fehlen Pakete und sudo ist nicht erlaubt. Einmal installieren: sudo apt-get install -y $pakete"
+            exit 1
+          fi
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.entwurf.outputs.release_id }}
-          args: ${{ matrix.args }}
+          args: --config src-tauri/tauri.release.conf.json
+          includeUpdaterJson: false
 
   veroeffentlichen:
     permissions:
       contents: write
-    needs: [entwurf, bauen]
+    needs: [entwurf, bauen, bauen-arm]
+    # bauen-arm darf fehlen (ohne eigene Läufer übersprungen), nicht scheitern.
+    if: ${{ !cancelled() && needs.bauen.result == 'success' && needs.bauen-arm.result != 'failure' }}
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: lts/*
+
+      - name: latest.json für die Updates
+        run: |
+          node scripts/latest-json.mjs "v$VERSION" "$GITHUB_REPOSITORY"
+          gh release upload "v$VERSION" latest.json --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.entwurf.outputs.version }}
+
       - name: Release veröffentlichen
         run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
         env:
