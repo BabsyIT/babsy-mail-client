@@ -36,14 +36,52 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 | **1** ✅ | Anmeldung (Passkey, Sicherheitsschlüssel), Daten aus `/api/mailbox-client`, Verfassen über Entwürfe mit automatischem Sichern, Anlagen öffnen, speichern und anfügen, eigene Fenster für Lesen und Verfassen, Menüband-Überlauf |
 | 2 ✅ | Mail vollständig: Unterhaltungen, Kategorien (Liste im Postfach), Filter, Regeln, Abwesenheitsnotiz — braucht Cockpit-PRs #532 und #533 |
 | 3 ✅ | Kalender: Tag, Arbeitswoche, Woche, Monat, Datumsnavigator, eigene und geteilte Kalender übereinander, Termine anlegen, ändern, verschieben (Ziehen) und löschen, Besprechungen mit Teams, Zusagen/Ablehnen auch aus der Einladungsmail, Serien, Erinnerungen, Terminplanung mit Frei/Gebucht — braucht Cockpit-PR #538 |
-| 4 | Personen und Aufgaben |
-| 5 | Offline, Benachrichtigungen, signierte Installer |
+| 4 ✅ | Personen: eigene Kontakte und die der geteilten Postfächer, Babsy-Verzeichnis aus dem Cockpit, Visitenkarte, Kontakte bearbeiten, Adressvorschläge, Adressbuch und «Namen überprüfen» beim Verfassen. Aufgaben: Microsoft To Do mit Listen, Fälligkeit, Erinnerung, Wichtigkeit, gekennzeichnete E-Mails und die offenen Bewilligungen aus dem Cockpit — braucht Cockpit-PR #539 |
+| 5 ✅ | Offline lesen (Mail, Kalender, Kontakte, Aufgaben, verschlüsselt), Postausgang, Desktopbenachrichtigungen für neue Mail (je Postfach) und Erinnerungen, automatische Updates, Linux ARM64, Signieren für macOS vorbereitet |
 
 ## Kalender
 
 Der eigene Kalender läuft im Cockpit mit dem Token der Person, die Kalender der geteilten Postfächer mit dem Anwendungsrecht `Calendars.ReadWrite` des Cockpits, nach der Prüfung des Vollzugriffs. Zeiten gehen als Schweizer Wandzeit (`W. Europe Standard Time`) hin und her, damit Serien die Sommerzeit überstehen.
 
 Erinnerungen kommen aus dem Standardkalender des eigenen Postfachs, solange Babsy Mail läuft — auch wenn gerade die E-Mail offen ist. «Schliessen» und «Erneut erinnern» merkt sich das Programm lokal.
+
+## Personen und Aufgaben
+
+**Kontakte** kommen aus Microsoft 365: die eigenen mit dem Token der Person (`Contacts.ReadWrite`), die der geteilten Postfächer mit dem Anwendungsrecht `Contacts.ReadWrite` des Cockpits, nach der Prüfung des Vollzugriffs. Das **Babsy-Verzeichnis** ist das Kontaktverzeichnis des Cockpits und erscheint nur bei Personen, die es dort lesen dürfen; ändern lässt es sich nur im Cockpit, aber jede Person lässt sich in die eigenen Kontakte übernehmen.
+
+**Aufgaben** sind Microsoft To Do (`Tasks.ReadWrite`), immer die eigenen. Gekennzeichnete E-Mails legt Exchange selbst in der Liste «Gekennzeichnete E-Mail» ab. Darunter steht, was im Cockpit auf eine Bewilligung wartet; der Link öffnet die Seite im Browser.
+
+Wer sich vor der Erweiterung angemeldet hat, muss sich einmal ab- und wieder anmelden, damit das Token die neuen Rechte trägt.
+
+## Offline und Postausgang
+
+Was Babsy Mail einmal vom Cockpit gelesen hat — Ordner, Mailliste, geöffnete Nachrichten, Kalender, Kontakte, Aufgaben —, liegt in einer Ablage auf dem Gerät. Antwortet das Cockpit nicht, zeigt das Programm diesen Stand und in der Statusleiste «Offline – Stand 14:32».
+
+Die Ablage ist verschlüsselt (XChaCha20-Poly1305); der Schlüssel liegt wie das Sitzungstoken im Schlüsselbund des Systems. Sie ist je Konto getrennt, hält höchstens 200 MB (das Älteste fällt zuerst heraus) und verschwindet beim Abmelden ganz (`src-tauri/src/ablage.rs`).
+
+Ohne Verbindung lassen sich Mails schreiben, beantworten und weiterleiten (das Zitat kommt aus der gemerkten Nachricht). «Senden» legt sie in den **Postausgang**; das Hauptfenster schickt sie los, sobald das Cockpit wieder antwortet, spätestens nach einer Minute — oder sofort mit **F9**. Anlagen anfügen geht erst wieder mit Verbindung. Termine, Kontakte und Aufgaben sind offline nur lesbar.
+
+## Benachrichtigungen
+
+Neue ungelesene Mail im Posteingang meldet Babsy Mail als Desktopbenachrichtigung des Systems — für das eigene Postfach von Anfang an, für geteilte Postfächer nach Wahl unter *Datei → Optionen → Nachrichteneingang*. Nachgesehen wird alle zwei Minuten, solange das Programm läuft; mehr als drei auf einmal fasst es zusammen. Fällige Erinnerungen kommen zusätzlich als Desktopbenachrichtigung (abschaltbar).
+
+Ein Klick auf die Benachrichtigung öffnet die Mail nicht — das Benachrichtigungs-Plugin von Tauri meldet Klicks auf dem Desktop nicht ans Programm zurück.
+
+## Updates
+
+Babsy Mail sucht 20 Sekunden nach dem Start und danach alle sechs Stunden ein neueres Release (`latest.json` im neuesten GitHub-Release) und fragt dann in einer Leiste: *Jetzt aktualisieren* oder *Später*. *Datei → Kontoinformationen → Updateoptionen* sucht sofort. Dafür muss das Repo öffentlich sein.
+
+Jedes Update ist mit dem Update-Schlüssel signiert; das Programm prüft die Signatur gegen den öffentlichen Schlüssel in `src-tauri/tauri.conf.json` und nimmt nichts anderes an. Der private Schlüssel liegt nur als GitHub-Secret `TAURI_SIGNING_PRIVATE_KEY` (mit `…_PASSWORD`) — es gibt keine Kopie. Geht er verloren: neuen erzeugen (`npx tauri signer generate`), öffentlichen Schlüssel ersetzen, und alle Installationen einmal von Hand neu installieren.
+
+Unter Linux aktualisieren sich AppImage, deb und rpm selbst; deb und rpm fragen dabei nach dem Administratorpasswort.
+
+## Signieren
+
+| System | Stand |
+|---|---|
+| **macOS** | Vorbereitet. Sobald diese Secrets gesetzt sind, signiert und beglaubigt `release.yml` (Zertifikat «Developer ID Application», nicht App Store): `APPLE_CERTIFICATE` (.p12 als Base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (z. B. `Developer ID Application: Name (TEAMID)`), `APPLE_ID`, `APPLE_PASSWORD` (App-spezifisches Passwort), `APPLE_TEAM_ID`. Ohne sie bleibt macOS unsigniert. |
+| **Windows** | Vorerst unsigniert — SmartScreen warnt beim ersten Start. Mögliche Wege später: Azure Artifact Signing oder ein OV-Zertifikat mit Cloud-Schlüssel (z. B. SSL.com eSigner). |
+| **Linux** | Keine Signatur üblich; die Updates sind über den Update-Schlüssel geschützt. |
 
 ## Anmeldung
 
@@ -74,11 +112,13 @@ npx tauri build      # Installer für das eigene System
 
 ## Herunterladen und Releases
 
-Die Installer für Windows, macOS und Linux stehen unter [Releases](https://github.com/BabsyIT/babsy-mail-client/releases). Jeder Stand auf `main` wird ein Release `vX.Y.Z` (`.github/workflows/release.yml`).
+Die Installer für Windows, macOS, Linux und Linux ARM64 stehen unter [Releases](https://github.com/BabsyIT/babsy-mail-client/releases). Jeder Stand auf `main` wird ein Release `vX.Y.Z` (`.github/workflows/release.yml`).
 
 Die Versionsnummer steht in `src-tauri/tauri.conf.json`, `package.json` und `src-tauri/Cargo.toml` — alle drei gleich, das prüft `node scripts/version.mjs`. **Vor dem Überführen nach `main` die Version erhöhen**; eine schon veröffentlichte Nummer wird nicht überschrieben, der Lauf bricht dann ab.
 
 PRs und Pushes auf `dev` bauen die Installer ebenfalls (`.github/workflows/build.yml`); dort hängen sie nur als Artefakte am Lauf.
+
+**Eigene Läufer:** Mit der Repo-Variable `EIGENE_LAEUFER=ja` baut macOS auf dem Babsy-Mac-mini (`self-hosted, macOS, mac-mini`) und Linux ARM64 auf den eigenen ARM-Läufern (`self-hosted, Linux, ARM64`). Ohne die Variable baut macOS bei GitHub, und Linux ARM64 fällt weg — erst setzen, wenn das Repo in der Läufergruppe der Organisation freigegeben ist, sonst warten die Jobs endlos. Für Pull Requests (auch aus dem eigenen Repo) laufen die Workflows nur bei GitHub, nie auf eigenen Läufern — eigene Läufer bauen nur bei Pushes auf `dev`/`main` und beim Start von Hand. Weil ein PR seine eigene Fassung der Workflow-Datei mitbringt, hängt der Schutz vor fremdem Code an den Repo-Einstellungen: Freigabe für Läufe von Personen ausserhalb der Organisation, die Läufergruppe nur für ausgewählte Workflows auf `dev`/`main`, Läufer nur für einen Job (ephemer). Auf dem ARM-Läufer müssen `libwebkit2gtk-4.1-dev librsvg2-dev patchelf libdbus-1-dev` installiert sein (oder `sudo` ohne Passwort erlaubt).
 
 ## Aufbau
 
@@ -92,6 +132,9 @@ PRs und Pushes auf `dev` bauen die Installer ebenfalls (`.github/workflows/build
 | `src-tauri/src/anmeldung.rs` | Anmeldung bei Entra, Tausch gegen die Cockpit-Sitzung |
 | `src-tauri/src/cockpit.rs` | Alle Anfragen ans Cockpit, Anlagen öffnen, speichern, anfügen |
 | `src-tauri/src/sitzung.rs` | Sitzungstoken im Schlüsselbund |
+| `src-tauri/src/ablage.rs` | Verschlüsselte Offline-Ablage und Postausgang |
+| `src/components/hintergrund.ts` | Postausgang leeren, neue Mail melden, Erinnerungen, Updates |
+| `scripts/latest-json.mjs` | `latest.json` für die Updates, nach dem Bau aller Systeme |
 | `assets/` | Programmsymbol |
 
 React mit [Fluent UI](https://react.fluentui.dev) und den [Fluent-Icons](https://github.com/microsoft/fluentui-system-icons) (beide MIT) — dieselben Bausteine, mit denen Microsoft seine Office-Oberflächen baut. Name, Logo und Office-Symbole von Microsoft verwenden wir nicht.

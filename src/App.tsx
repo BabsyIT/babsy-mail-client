@@ -28,8 +28,20 @@ import { Erinnerungen } from './components/kalender/Erinnerungen.tsx'
 import { Einladungsleiste } from './components/kalender/Einladungsleiste.tsx'
 import { kalenderReiter } from './components/kalender/kalenderReiter.tsx'
 import { useKalender } from './components/kalender/useKalender.ts'
+import { Personenansicht } from './components/personen/Personenansicht.tsx'
+import { KontaktFenster } from './components/personen/KontaktFenster.tsx'
+import { personenReiter } from './components/personen/personenReiter.tsx'
+import { usePersonen } from './components/personen/usePersonen.ts'
+import { Aufgabenansicht } from './components/aufgaben/Aufgabenansicht.tsx'
+import { aufgabenReiter } from './components/aufgaben/aufgabenReiter.tsx'
+import { useAufgaben, COCKPIT } from './components/aufgaben/useAufgaben.ts'
+import { Beispielpersonen, CockpitPersonen, type PersonenQuelle } from './data/personenquelle.ts'
+import { adressbuchLader } from './data/adressbuch.ts'
 import { Beispielkalender, CockpitKalender, type KalenderQuelle } from './data/kalenderquelle.ts'
-import { Abgemeldet, CockpitQuelle } from './data/cockpit.ts'
+import { Abgemeldet, CockpitQuelle, Offline } from './data/cockpit.ts'
+import { Postausgang } from './components/Postausgang.tsx'
+import { useAktualisierung, useErinnerungsHinweise, useNeueMail, usePostausgang } from './components/hintergrund.ts'
+import { lokaleId, standText } from './lib/offline.ts'
 import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.ts'
 import type { Anlage, Einladung, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
 import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
@@ -65,13 +77,19 @@ export function App() {
   const desktop = inTauri()
   const [angemeldet, setAngemeldet] = useState<SitzungInfo | null | undefined>(desktop ? undefined : null)
   const [abgelaufen, setAbgelaufen] = useState<string | undefined>()
+  /** `null`: das Cockpit antwortet. Sonst Stand der gezeigten Daten (`''` ohne). */
+  const [offline, setOffline] = useState<string | null>(null)
   const quelle: MailQuelle = useMemo(
     () =>
       desktop
-        ? new CockpitQuelle(() => {
-            setAngemeldet(null)
-            setAbgelaufen('Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich neu an.')
-          })
+        ? new CockpitQuelle(
+            () => {
+              setAngemeldet(null)
+              setAbgelaufen('Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich neu an.')
+            },
+            // Mehrere Anfragen melden gleichzeitig; den ältesten Stand zeigen.
+            (o) => setOffline((alt) => (o === null ? null : alt && o && alt < o ? alt : o)),
+          )
         : new Beispielquelle(),
     [desktop],
   )
@@ -79,6 +97,11 @@ export function App() {
     () => (quelle instanceof CockpitQuelle ? new CockpitKalender(quelle) : new Beispielkalender()),
     [quelle],
   )
+  const personenQuelle: PersonenQuelle = useMemo(
+    () => (quelle instanceof CockpitQuelle ? new CockpitPersonen(quelle) : new Beispielpersonen()),
+    [quelle],
+  )
+  const adressbuch = useMemo(() => adressbuchLader(personenQuelle), [personenQuelle])
   const bereit = !desktop || !!angemeldet
 
   useEffect(() => {
@@ -165,7 +188,23 @@ export function App() {
   const k = useKalender({ quelle: kalenderQuelle, postfaecher, bereit, aktiv: modul === 'kalender', versuche, hinweis, jetzt })
   const [einladung, setEinladung] = useState<Einladung | null>(null)
 
+  // ── Personen und Aufgaben ────────────────────────────────────
+  const p = usePersonen({ quelle: personenQuelle, postfaecher, bereit, aktiv: modul === 'personen', versuche, hinweis })
+  const a = useAufgaben({ quelle: personenQuelle, bereit, aktiv: modul === 'aufgaben', versuche, hinweis })
+
   const neuLaden = useCallback(() => setStand((s) => s + 1), [])
+
+  // ── Im Hintergrund: Postausgang, Hinweise, Updates ──────────
+  const ausgang = usePostausgang({ quelle, bereit, offline, hinweis })
+  const [postausgangOffen, setPostausgangOffen] = useState(false)
+  const [hinweisEinstellung, setHinweisEinstellung] = useGemerkt<Record<string, boolean>>('hinweise.postfaecher', {})
+  const [erinnerungsHinweise, setErinnerungsHinweise] = useGemerkt('hinweise.erinnerungen', true)
+  // Von Anfang an ohne Inhalt: Benachrichtigungen stehen auch auf dem Sperrbildschirm.
+  const [hinweiseOhneInhalt, setHinweiseOhneInhalt] = useGemerkt('hinweise.ohneInhalt', true)
+  useNeueMail({ quelle, postfaecher, ordnerJe, einstellung: hinweisEinstellung, ohneInhalt: hinweiseOhneInhalt, bereit: desktop && bereit, stand })
+  useErinnerungsHinweise(k.erinnerungen, desktop && erinnerungsHinweise, hinweiseOhneInhalt)
+  const update = useAktualisierung(desktop && bereit)
+  const [updateFehler, setUpdateFehler] = useState<string | null>(null)
 
   useEffect(() => {
     const t = setInterval(() => setJetzt(new Date()), 60_000)
@@ -490,6 +529,7 @@ export function App() {
   const sendenEmpfangen = () => {
     setStatus('Senden/Empfangen …')
     neuLaden()
+    void ausgang.senden()
     setTimeout(() => setStatus('Alle Ordner sind auf dem neuesten Stand.'), 700)
   }
 
@@ -499,17 +539,33 @@ export function App() {
   // Im Desktopprogramm öffnen Lesen und Verfassen eigene Fenster wie in
   // Outlook — beliebig viele nebeneinander. Im Modell (Browser) bleibt es
   // beim Fenster im Fenster.
-  const verfassen = (mailbox: string, art: EntwurfArt, bezugId?: string) => {
+  const verfassen = (mailbox: string, art: EntwurfArt, bezugId?: string, an?: string[]) => {
     if (!desktop && entwurf) return hinweis('Es ist bereits eine Nachricht in Bearbeitung.')
     return versuche(async () => {
       setStatus('Entwurf wird angelegt …')
-      if (desktop) await verfassenImFenster(quelle, mailbox, art, bezugId)
-      else setEntwurf({ mailbox, id: await quelle.entwurfAnlegen(mailbox, art, bezugId), art })
+      if (an?.length) {
+        // Aus «Personen»: Der Entwurf trägt die Adresse schon, bevor das Fenster aufgeht.
+        const id = await quelle.entwurfAnlegen(mailbox, art, bezugId)
+        const d = await quelle.entwurf(mailbox, id)
+        await quelle.entwurfSpeichern(mailbox, id, { to: an, cc: [], subject: d.subject, html: d.html })
+        if (desktop) await oeffneFenster('verfassen', { mailbox, id, art })
+        else setEntwurf({ mailbox, id, art })
+      } else if (desktop) await verfassenImFenster(quelle, mailbox, art, bezugId)
+      else {
+        const id = await quelle.entwurfAnlegen(mailbox, art, bezugId).catch((e) => {
+          if (e instanceof Offline) return lokaleId()
+          throw e
+        })
+        setEntwurf({ mailbox, id, art, bezugId })
+      }
       setStatus('Bereit.')
     })
   }
 
   const neueMail = () => verfassen(absenderFuer(), 'new')
+  const mailAn = (adresse: string) => verfassen(eigenes?.address ?? absenderFuer(), 'new', undefined, [adresse])
+  const besprechungMit = (adresse: string, name: string) =>
+    k.neu(true, undefined, { teilnehmende: [{ address: adresse, name, art: 'required' as const }] })
 
   /** Antworten aus dem Postfach, in dem die Nachricht liegt — sonst zerfiele der Strang. */
   const antworte = (art: 'antworten' | 'allen' | 'weiterleiten', n = detail) => {
@@ -517,8 +573,13 @@ export function App() {
     return verfassen(auswahl.mailbox, art === 'antworten' ? 'reply' : art === 'allen' ? 'replyAll' : 'forward', n.id)
   }
 
-  const gesendet = (von: string) => {
+  const gesendet = (von: string, wartet?: boolean) => {
     setEntwurf(null)
+    if (wartet) {
+      setStatus('Nachricht im Postausgang.')
+      hinweis('Keine Verbindung: Die Nachricht liegt im Postausgang und geht raus, sobald das Cockpit wieder antwortet.')
+      return ausgang.laden()
+    }
     setStatus(`Gesendet von ${von}.`)
     hinweis(`Nachricht gesendet (von ${von}).`)
     neuLaden()
@@ -537,9 +598,20 @@ export function App() {
       setStatus('Bereit.')
     })
 
-  const abmelden = () =>
+  /** Ungesendete Mails im Postausgang: Anzahl, solange die Rückfrage offen ist. */
+  const [abmeldeFrage, setAbmeldeFrage] = useState<number | null>(null)
+
+  const abmelden = (trotzdem = false) =>
     versuche(async () => {
-      await sitzung.abmelden()
+      try {
+        await sitzung.abmelden(trotzdem)
+      } catch (f) {
+        // Abmelden löscht die Ablage samt Postausgang — erst nachfragen.
+        const offen = /^postausgang:(\d+)$/.exec(String(f))
+        if (offen) return setAbmeldeFrage(Number(offen[1]))
+        throw f
+      }
+      setAbmeldeFrage(null)
       setBackstage(false)
       setAbgelaufen(undefined)
       setAngemeldet(null)
@@ -571,6 +643,7 @@ export function App() {
     let ab: (() => void) | undefined
     let aktiv = true
     aufAenderung((a) => {
+      if (a.postausgang) ausgang.laden()
       if (a.hinweis) {
         hinweis(a.hinweis)
         setStatus(a.hinweis)
@@ -581,6 +654,7 @@ export function App() {
       aktiv = false
       ab?.()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hinweis, neuLaden])
 
   const nichtImModell = (was: string) => hinweis(`${was}: kommt in einer späteren Etappe.`)
@@ -598,6 +672,9 @@ export function App() {
     neueMail,
     neuerTermin: () => k.neu(false),
     neueBesprechung: () => k.neu(true),
+    neuerKontakt: () => p.neu(),
+    neueAufgabe: () => (setModul('aufgaben'), a.neu()),
+    adressbuch: () => setModul('personen'),
     mitBesprechungAntworten: () => {
       if (!detail) return
       const ich = eigenes?.address.toLowerCase()
@@ -639,17 +716,16 @@ export function App() {
     tastenkombinationen: () => setTastenhilfe(true),
     nichtImModell,
   })
+  const ordnerbereichUmschalten = () => setOrdnerbereichZu((z) => !z)
+  const hilfeReiter = mailReiter.filter((r) => r.id === 'hilfe')
   const reiterListe: Reiter[] =
     modul === 'kalender'
-      ? [
-          ...kalenderReiter(k, {
-            ordnerbereichZu,
-            ordnerbereichUmschalten: () => setOrdnerbereichZu((z) => !z),
-            aktualisieren: () => (k.kalenderNeu(), k.neuLaden()),
-          }),
-          ...mailReiter.filter((r) => r.id === 'hilfe'),
-        ]
-      : mailReiter
+      ? [...kalenderReiter(k, { ordnerbereichZu, ordnerbereichUmschalten, aktualisieren: () => (k.kalenderNeu(), k.neuLaden()) }), ...hilfeReiter]
+      : modul === 'personen'
+        ? [...personenReiter(p, { ordnerbereichZu, ordnerbereichUmschalten, mail: mailAn, besprechung: besprechungMit }), ...hilfeReiter]
+        : modul === 'aufgaben'
+          ? [...aufgabenReiter(a, { ordnerbereichZu, ordnerbereichUmschalten, jetzt }), ...hilfeReiter]
+          : mailReiter
   // Gibt es den gewählten Reiter im anderen Modul nicht, gilt «Start».
   const aktiverReiter = reiterListe.some((r) => r.id === reiter) ? reiter : 'start'
 
@@ -659,7 +735,7 @@ export function App() {
   const tasten = useRef<(e: KeyboardEvent) => void>(() => {})
   const nurAlt = useRef(false)
   tasten.current = (e: KeyboardEvent) => {
-    if (backstage || entwurf || geoeffnet || k.offen || k.serienfrage) return
+    if (backstage || entwurf || geoeffnet || k.offen || k.serienfrage || p.offen || a.listeFrage) return
     const strg = istMac ? e.metaKey : e.ctrlKey
     const taste = e.key.length === 1 ? e.key.toUpperCase() : e.key
 
@@ -690,7 +766,13 @@ export function App() {
 
     if (taste === 'F9') return e.preventDefault(), sendenEmpfangen()
     if (strg && taste === 'E') return e.preventDefault(), sucheRef.current?.focus()
-    if (strg && !e.shiftKey && taste === 'N') return e.preventDefault(), modul === 'kalender' ? k.neu(false) : neueMail()
+    if (strg && !e.shiftKey && taste === 'N') {
+      e.preventDefault()
+      return modul === 'kalender' ? k.neu(false) : modul === 'personen' ? p.neu() : modul === 'aufgaben' ? a.neu() : neueMail()
+    }
+    // Wie Outlook, aus jedem Modul: Strg+Umschalt+C Kontakt, Strg+Umschalt+K Aufgabe.
+    if (strg && e.shiftKey && taste === 'C') return e.preventDefault(), p.neu()
+    if (strg && e.shiftKey && taste === 'K') return e.preventDefault(), setModul('aufgaben'), a.neu()
     if (strg && ['1', '2', '3', '4'].includes(taste)) {
       e.preventDefault()
       return setModul((['mail', 'kalender', 'personen', 'aufgaben'] as Modul[])[Number(taste) - 1])
@@ -709,6 +791,31 @@ export function App() {
       if (taste === 'Enter' && k.zeitwahl) return e.preventDefault(), k.neu(false)
       if ((taste === 'ArrowLeft' || taste === 'ArrowRight') && e.altKey) return e.preventDefault(), k.blaettern(taste === 'ArrowLeft' ? -1 : 1)
       if (taste === 'Escape') return k.setAusgewaehlt(null), k.setZeitwahl(null)
+      return
+    }
+
+    if (modul === 'personen' || modul === 'aufgaben') {
+      const personen = modul === 'personen'
+      const attr = personen ? 'person' : 'aufgabe'
+      const gewaehlt = personen ? p.gewaehlt : a.gewaehlt
+      if (taste === 'Delete') {
+        e.preventDefault()
+        if (personen && p.gewaehlterEintrag?.art === 'kontakt') return p.loeschen(p.gewaehlterEintrag.kontakt)
+        if (!personen && a.gewaehlteAufgabe) return a.loeschen(a.gewaehlteAufgabe)
+        return
+      }
+      if (taste === 'Enter' && personen && p.gewaehlterEintrag?.art === 'kontakt') return e.preventDefault(), p.bearbeiten(p.gewaehlterEintrag.kontakt)
+      if (taste === 'ArrowDown' || taste === 'ArrowUp') {
+        e.preventDefault()
+        const ids = [...document.querySelectorAll<HTMLElement>(`[data-${attr}]`)].map((el) => el.dataset[attr]!)
+        const i = gewaehlt ? ids.indexOf(gewaehlt) : -1
+        const neu = ids[taste === 'ArrowDown' ? Math.min(ids.length - 1, i + 1) : Math.max(0, i - 1)]
+        if (neu) {
+          if (personen) p.setGewaehlt(neu)
+          else a.setGewaehlt(neu)
+          document.querySelector(`[data-${attr}="${CSS.escape(neu)}"]`)?.scrollIntoView({ block: 'nearest' })
+        }
+      }
       return
     }
 
@@ -761,6 +868,10 @@ export function App() {
   // ── Darstellung ──────────────────────────────────────────────
   const titel = modul === 'kalender'
     ? `Kalender – ${eigenes?.address ?? ''} – Babsy Mail`
+    : modul === 'personen'
+    ? `${p.ordnerName} – Babsy Mail`
+    : modul === 'aufgaben'
+    ? `${a.listeId === COCKPIT ? 'Cockpit' : (a.liste?.name ?? 'Aufgaben')} – Babsy Mail`
     : aktuellerOrdner
     ? `${aktuellerOrdner.displayName} – ${aktuelleBox?.eigenes ? aktuelleBox.address : (aktuelleBox?.name ?? '')} – Babsy Mail`
     : 'Babsy Mail'
@@ -826,6 +937,33 @@ export function App() {
           <button type="button" onClick={() => setAbwesenheitOffen(true)}>
             Bearbeiten
           </button>
+        </div>
+      )}
+      {update.neu && (
+        <div className="infoleiste infoleiste-update" role="status">
+          <strong>Update verfügbar</strong>
+          <span>
+            {update.fortschritt === undefined
+              ? `Babsy Mail ${update.neu.version} ist bereit. Das Programm startet danach neu; Entwürfe sind im Postfach gesichert.`
+              : `Babsy Mail ${update.neu.version} wird installiert … ${update.fortschritt ?? ''}${update.fortschritt != null ? ' %' : ''}`}
+            {updateFehler && ` ${updateFehler}`}
+          </span>
+          {update.fortschritt === undefined && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setUpdateFehler(null)
+                  update.installieren().catch((e) => setUpdateFehler(`Das ging nicht: ${e instanceof Error ? e.message : String(e)}`))
+                }}
+              >
+                Jetzt aktualisieren
+              </button>
+              <button type="button" onClick={update.spaeter}>
+                Später
+              </button>
+            </>
+          )}
         </div>
       )}
       </div>
@@ -913,30 +1051,40 @@ export function App() {
           </>
         ) : modul === 'kalender' ? (
           <Kalenderansicht k={k} postfaecher={postfaecher} kategorien={kategorien} jetzt={jetzt} ordnerbereichZu={ordnerbereichZu} />
+        ) : modul === 'personen' ? (
+          <Personenansicht p={p} postfaecher={postfaecher} ordnerbereichZu={ordnerbereichZu} onMail={mailAn} onBesprechung={besprechungMit} />
         ) : (
-          <div className="modul-platzhalter">
-            <h1>{{ kalender: 'Kalender', personen: 'Personen', aufgaben: 'Aufgaben', mail: '' }[modul]}</h1>
-            <p>
-              Kommt mit Etappe 4. Zurück zur E-Mail mit Strg+1.
-            </p>
-          </div>
+          <Aufgabenansicht a={a} jetzt={jetzt} ordnerbereichZu={ordnerbereichZu} />
         )}
       </div>
       <Statusleiste
-        elemente={modul === 'kalender' ? k.termine.length : nachrichten.length}
-        ungelesen={modul === 'kalender' ? 0 : nachrichten.filter((n) => !n.isRead).length}
+        elemente={
+          modul === 'kalender'
+            ? k.termine.length
+            : modul === 'personen'
+              ? p.eintraege.length
+              : modul === 'aufgaben'
+                ? a.listeId === COCKPIT
+                  ? a.cockpit.length
+                  : a.aufgaben.length
+                : nachrichten.length
+        }
+        ungelesen={modul === 'mail' ? nachrichten.filter((n) => !n.isRead).length : 0}
         status={status}
         quelle={angemeldet ? SERVER[angemeldet.server].host : 'Beispieldaten (Modell)'}
         lesebereich={lesebereich}
         onLesebereich={setLesebereich}
         zoom={zoom}
         onZoom={setZoom}
+        offline={offline === null ? undefined : offline ? standText(offline, jetzt) : 'Offline'}
+        postausgang={ausgang.liste.length}
+        onPostausgang={() => setPostausgangOffen(true)}
       />
       {backstage && eigenes && (
         <Backstage
           angemeldetAls={{ name: eigenes.name, address: angemeldet?.email ?? eigenes.address }}
           verbunden={angemeldet ? SERVER[angemeldet.server].host : undefined}
-          onAbmelden={desktop ? abmelden : undefined}
+          onAbmelden={desktop ? () => abmelden() : undefined}
           farbschema={farbschema}
           onFarbschema={setFarbschema}
           onZurueck={() => setBackstage(false)}
@@ -944,6 +1092,36 @@ export function App() {
           abwesend={!!abwesend[auswahl.mailbox]}
           onAbwesenheit={() => (setBackstage(false), setAbwesenheitOffen(true))}
           onRegeln={() => (setBackstage(false), setRegelnOffen({}))}
+          postfaecher={postfaecher}
+          hinweise={hinweisEinstellung}
+          onHinweise={setHinweisEinstellung}
+          erinnerungsHinweise={erinnerungsHinweise}
+          onErinnerungsHinweise={setErinnerungsHinweise}
+          hinweiseOhneInhalt={hinweiseOhneInhalt}
+          onHinweiseOhneInhalt={setHinweiseOhneInhalt}
+          version={__VERSION__}
+          onUpdatesSuchen={
+            desktop
+              ? async () => {
+                  try {
+                    const u = await update.suchen(true)
+                    if (u) return `Babsy Mail ${u.version} ist verfügbar — siehe Leiste oben.`
+                    return 'Sie haben die neueste Version.'
+                  } catch (e) {
+                    return e instanceof Error ? e.message : String(e)
+                  }
+                }
+              : undefined
+          }
+        />
+      )}
+      {postausgangOffen && (
+        <Postausgang
+          liste={ausgang.liste}
+          offline={offline !== null}
+          onSenden={() => void ausgang.senden()}
+          onLoeschen={(id) => void ausgang.loeschen(id)}
+          onSchliessen={() => setPostausgangOffen(false)}
         />
       )}
       {geoeffnet && (
@@ -970,6 +1148,7 @@ export function App() {
           onGesendet={gesendet}
           onSchliessen={entwurfZu}
           onHinweis={hinweis}
+          adressbuch={adressbuch}
         />
       )}
       {abwesenheitOffen && (
@@ -1023,6 +1202,58 @@ export function App() {
           onAntworten={(o, a, kommentar, senden) => o.termin && k.antworten(o.mailbox, o.termin, a, kommentar, senden)}
           onSchliessen={() => k.setOffen(null)}
         />
+      )}
+      {p.offen && (
+        <KontaktFenster
+          key={p.offen.kontakt?.id ?? 'neu'}
+          offen={p.offen}
+          onSpeichern={p.speichern}
+          onLoeschen={() => p.offen?.kontakt && p.loeschen(p.offen.kontakt)}
+          onSchliessen={() => p.setOffen(null)}
+        />
+      )}
+      {abmeldeFrage !== null && (
+        <Fenster titel="Abmelden" onSchliessen={() => setAbmeldeFrage(null)} breite={460} hoehe={230}>
+          <div className="serienfrage">
+            <p>
+              Im Postausgang {abmeldeFrage === 1 ? 'liegt eine Nachricht, die' : `liegen ${abmeldeFrage} Nachrichten, die`} noch nicht gesendet{' '}
+              {abmeldeFrage === 1 ? 'wurde' : 'wurden'}. Beim Abmelden {abmeldeFrage === 1 ? 'geht sie' : 'gehen sie'} verloren.
+            </p>
+            <div className="sf-knoepfe">
+              <button
+                type="button"
+                onClick={() => {
+                  setAbmeldeFrage(null)
+                  setBackstage(false)
+                  setPostausgangOffen(true)
+                }}
+              >
+                Postausgang anzeigen
+              </button>
+              <button type="button" onClick={() => void abmelden(true)}>
+                Trotzdem abmelden
+              </button>
+              <button type="button" className="tf-haupt" onClick={() => setAbmeldeFrage(null)}>
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </Fenster>
+      )}
+      {a.listeFrage && (
+        <Fenster titel="Liste löschen" onSchliessen={() => a.setListeFrage(null)} breite={420} hoehe={200}>
+          <div className="serienfrage">
+            <p>«{a.listeFrage.name}» und alle Aufgaben darin werden endgültig gelöscht.</p>
+            <div className="sf-knoepfe">
+              <button type="button" className="tf-haupt" onClick={() => a.listeFrage && a.listeLoeschen(a.listeFrage)}>
+                Löschen
+              </button>
+              <button type="button" onClick={() => a.setListeFrage(null)}>
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </Fenster>
       )}
       {k.serienfrage && (
         <Fenster
@@ -1079,6 +1310,9 @@ export function App() {
                 ['Strg+Umschalt+Q', 'Neue Besprechung'],
                 ['Strg+Alt+1 … 4', 'Tag, Arbeitswoche, Woche, Monat'],
                 ['Alt+← / Alt+→', 'Zurück / weiter im Kalender'],
+                ['Strg+Umschalt+C', 'Neuer Kontakt'],
+                ['Strg+Umschalt+K', 'Neue Aufgabe'],
+                ['Strg+N (Personen, Aufgaben)', 'Neuer Kontakt, neue Aufgabe'],
                 ['Alt', 'Zugriffstasten im Menüband einblenden'],
                 ['Strg+Eingabe / Alt+S', 'Senden (im Verfassen-Fenster)'],
               ].map(([k, w]) => (

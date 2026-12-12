@@ -42,6 +42,8 @@ export function fensterParameter(): { art: Fensterart | null; werte: URLSearchPa
  */
 export interface Aenderung {
   hinweis?: string
+  /** Eine Mail wartet jetzt im Postausgang — das Hauptfenster zählt neu. */
+  postausgang?: boolean
 }
 
 const EREIGNIS = 'babsy:geaendert'

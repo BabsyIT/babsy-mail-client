@@ -1,7 +1,7 @@
 {
   "name": "babsy-mail-client",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.6.0",
   "type": "module",
   "description": "Babsy Mail Client – Desktop-Mailprogramm im Stil von Outlook 2024 für die Postfächer des Management Cockpits",
   "license": "AGPL-3.0-only",
@@ -9,13 +9,16 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types src/**/*.test.ts",
+    "test": "node --test --experimental-strip-types src/**/*.test.ts scripts/*.test.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
     "@fluentui/react-components": "^9.75.3",
     "@fluentui/react-icons": "^2.0.348",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-notification": "^2.8.1",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

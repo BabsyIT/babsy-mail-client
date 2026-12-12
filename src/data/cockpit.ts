@@ -11,14 +11,32 @@ export class Abgemeldet extends Error {
   }
 }
 
+/** Keine Verbindung zum Cockpit, und nichts Passendes in der Offline-Ablage. */
+export class Offline extends Error {
+  constructor() {
+    super('Keine Verbindung zum Cockpit. Was Sie schon einmal geöffnet haben, bleibt lesbar; Gesendetes wartet im Postausgang.')
+  }
+}
+
 interface Antwort {
   status: number
   daten: unknown
+  /** Aus der Offline-Ablage: wann das Cockpit so geantwortet hat. */
+  offline?: string
 }
+
+/**
+ * Meldet der Oberfläche, ob das Cockpit gerade antwortet: `null` heisst
+ * verbunden, sonst der Stand der gezeigten Daten (oder `''`, wenn keiner).
+ */
+export type Verbindungsmelder = (offline: string | null) => void
 
 /** Die Daten aus dem Cockpit: `/api/mailbox-client`, über Rust (siehe `src-tauri/src/cockpit.rs`). */
 export class CockpitQuelle implements MailQuelle {
-  constructor(private beiAbmeldung: () => void) {}
+  constructor(
+    private beiAbmeldung: () => void,
+    private beiVerbindung: Verbindungsmelder = () => {},
+  ) {}
 
   /** Auch für den Kalender (`CockpitKalender`), der dieselbe Sitzung und Fehlerbehandlung braucht. */
   async anfrage<T>(methode: string, pfad: string, abfrage: Record<string, string | number | boolean | undefined> = {}, rumpf?: unknown): Promise<T> {
@@ -33,8 +51,13 @@ export class CockpitQuelle implements MailQuelle {
         this.beiAbmeldung()
         throw new Abgemeldet()
       }
+      if (String(e) === 'offline') {
+        this.beiVerbindung('')
+        throw new Offline()
+      }
       throw new Error(String(e))
     }
+    this.beiVerbindung(a.offline ?? null)
     if (a.status === 401) {
       this.beiAbmeldung()
       throw new Abgemeldet()
