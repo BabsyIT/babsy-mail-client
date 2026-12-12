@@ -9,6 +9,10 @@ name: Release
 #
 # Ablauf: erst ein Entwurf, dann bauen alle drei Systeme hinein, zuletzt wird
 # er veröffentlicht. So sieht niemand ein Release, dem noch Installer fehlen.
+#
+# Sicherheit: Fremde Actions sind auf den vollen Commit gepinnt (Version als
+# Kommentar). Das Token darf im Grundsatz nur lesen; Schreibrecht auf
+# `contents` (Release anlegen, Dateien hochladen) bekommt nur, wer es braucht.
 
 on:
   push:
@@ -20,17 +24,19 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   entwurf:
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.v.outputs.version }}
       release_id: ${{ steps.r.outputs.release_id }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: lts/*
 
@@ -76,6 +82,8 @@ jobs:
           VERSION: ${{ steps.v.outputs.version }}
 
   bauen:
+    permissions:
+      contents: write
     needs: entwurf
     strategy:
       fail-fast: false
@@ -92,7 +100,7 @@ jobs:
             args: '--target universal-apple-darwin'
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Systempakete für Tauri (Linux)
         if: matrix.name == 'linux'
@@ -100,22 +108,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: lts/*
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.name == 'macos' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
-      - uses: swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
       - run: npm ci
 
-      - uses: tauri-apps/tauri-action@v1
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -123,6 +132,8 @@ jobs:
           args: ${{ matrix.args }}
 
   veroeffentlichen:
+    permissions:
+      contents: write
     needs: [entwurf, bauen]
     runs-on: ubuntu-24.04
     steps:
