@@ -77,7 +77,7 @@ export function Anmeldung({ onAngemeldet, hinweis, fensterknoepfe }: Props) {
         )}
       </main>
       <footer className="an-fuss">
-        Zum ersten Mal hier? Melden Sie sich einmal im Cockpit im Browser an — erst dann kann Babsy Mail Ihre Postfächer lesen.
+        Melden Sie sich mit Ihrem Babsy-Konto an. Beim ersten Mal richtet das Cockpit Ihren Zugang selbst ein.
       </footer>
     </div>
   )
