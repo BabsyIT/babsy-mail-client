@@ -98,6 +98,7 @@ export function useNeueMail({
   postfaecher,
   ordnerJe,
   einstellung,
+  ohneInhalt,
   bereit,
   stand,
 }: {
@@ -105,6 +106,8 @@ export function useNeueMail({
   postfaecher: Mailbox[]
   ordnerJe: Record<string, MailFolder[]>
   einstellung: Record<string, boolean>
+  /** «Inhalt in Benachrichtigungen ausblenden» */
+  ohneInhalt: boolean
   bereit: boolean
   stand: number
 }) {
@@ -125,7 +128,7 @@ export function useNeueMail({
         .then(({ nachrichten }) => {
           if (!aktiv) return
           const seit = gesehenRef.current[k]
-          for (const h of hinweisTexte(neueNachrichten(nachrichten, seit), b)) void desktopHinweis(h.titel, h.text)
+          for (const h of hinweisTexte(neueNachrichten(nachrichten, seit), b, ohneInhalt)) void desktopHinweis(h.titel, h.text)
           const neu = juengster(nachrichten, seit)
           // Auch ohne Mail einen Merkpunkt setzen: ab jetzt zählt alles Neue.
           const punkt = neu ?? new Date().toISOString()
@@ -138,13 +141,13 @@ export function useNeueMail({
     }
     // Absichtlich nur am Takt und bei neuen Postfächern, nicht bei jeder Änderung der Ordnerzahlen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stand, bereit, postfaecher, einstellung, Object.keys(ordnerJe).length])
+  }, [stand, bereit, postfaecher, einstellung, ohneInhalt, Object.keys(ordnerJe).length])
 }
 
 // ── Erinnerungen ────────────────────────────────────────────────
 
 /** Jede fällige Erinnerung einmal als Desktop-Hinweis — das Fenster im Programm sieht man nicht, wenn es hinten liegt. */
-export function useErinnerungsHinweise(liste: Erinnerung[], an: boolean) {
+export function useErinnerungsHinweise(liste: Erinnerung[], an: boolean, ohneInhalt: boolean) {
   const gemeldet = useRef(new Set<string>())
   useEffect(() => {
     if (!an) return
@@ -152,9 +155,11 @@ export function useErinnerungsHinweise(liste: Erinnerung[], an: boolean) {
       const k = erinnerungsSchluessel(e.termin)
       if (gemeldet.current.has(k)) continue
       gemeldet.current.add(k)
-      void desktopHinweis(`Erinnerung: ${e.termin.betreff || '(kein Betreff)'}`, [zeitspanne(e.termin), e.termin.ort].filter(Boolean).join('\n'))
+      // Ohne Inhalt nur die Zeit: Betreff und Ort bleiben vom Sperrbildschirm fern.
+      if (ohneInhalt) void desktopHinweis('Erinnerung', zeitspanne(e.termin))
+      else void desktopHinweis(`Erinnerung: ${e.termin.betreff || '(kein Betreff)'}`, [zeitspanne(e.termin), e.termin.ort].filter(Boolean).join('\n'))
     }
-  }, [liste, an])
+  }, [liste, an, ohneInhalt])
 }
 
 // ── Updates ─────────────────────────────────────────────────────

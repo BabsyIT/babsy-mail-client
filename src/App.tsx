@@ -199,8 +199,10 @@ export function App() {
   const [postausgangOffen, setPostausgangOffen] = useState(false)
   const [hinweisEinstellung, setHinweisEinstellung] = useGemerkt<Record<string, boolean>>('hinweise.postfaecher', {})
   const [erinnerungsHinweise, setErinnerungsHinweise] = useGemerkt('hinweise.erinnerungen', true)
-  useNeueMail({ quelle, postfaecher, ordnerJe, einstellung: hinweisEinstellung, bereit: desktop && bereit, stand })
-  useErinnerungsHinweise(k.erinnerungen, desktop && erinnerungsHinweise)
+  // Von Anfang an ohne Inhalt: Benachrichtigungen stehen auch auf dem Sperrbildschirm.
+  const [hinweiseOhneInhalt, setHinweiseOhneInhalt] = useGemerkt('hinweise.ohneInhalt', true)
+  useNeueMail({ quelle, postfaecher, ordnerJe, einstellung: hinweisEinstellung, ohneInhalt: hinweiseOhneInhalt, bereit: desktop && bereit, stand })
+  useErinnerungsHinweise(k.erinnerungen, desktop && erinnerungsHinweise, hinweiseOhneInhalt)
   const update = useAktualisierung(desktop && bereit)
   const [updateFehler, setUpdateFehler] = useState<string | null>(null)
 
@@ -596,9 +598,20 @@ export function App() {
       setStatus('Bereit.')
     })
 
-  const abmelden = () =>
+  /** Ungesendete Mails im Postausgang: Anzahl, solange die Rückfrage offen ist. */
+  const [abmeldeFrage, setAbmeldeFrage] = useState<number | null>(null)
+
+  const abmelden = (trotzdem = false) =>
     versuche(async () => {
-      await sitzung.abmelden()
+      try {
+        await sitzung.abmelden(trotzdem)
+      } catch (f) {
+        // Abmelden löscht die Ablage samt Postausgang — erst nachfragen.
+        const offen = /^postausgang:(\d+)$/.exec(String(f))
+        if (offen) return setAbmeldeFrage(Number(offen[1]))
+        throw f
+      }
+      setAbmeldeFrage(null)
       setBackstage(false)
       setAbgelaufen(undefined)
       setAngemeldet(null)
@@ -1071,7 +1084,7 @@ export function App() {
         <Backstage
           angemeldetAls={{ name: eigenes.name, address: angemeldet?.email ?? eigenes.address }}
           verbunden={angemeldet ? SERVER[angemeldet.server].host : undefined}
-          onAbmelden={desktop ? abmelden : undefined}
+          onAbmelden={desktop ? () => abmelden() : undefined}
           farbschema={farbschema}
           onFarbschema={setFarbschema}
           onZurueck={() => setBackstage(false)}
@@ -1084,6 +1097,8 @@ export function App() {
           onHinweise={setHinweisEinstellung}
           erinnerungsHinweise={erinnerungsHinweise}
           onErinnerungsHinweise={setErinnerungsHinweise}
+          hinweiseOhneInhalt={hinweiseOhneInhalt}
+          onHinweiseOhneInhalt={setHinweiseOhneInhalt}
           version={__VERSION__}
           onUpdatesSuchen={
             desktop
@@ -1196,6 +1211,34 @@ export function App() {
           onLoeschen={() => p.offen?.kontakt && p.loeschen(p.offen.kontakt)}
           onSchliessen={() => p.setOffen(null)}
         />
+      )}
+      {abmeldeFrage !== null && (
+        <Fenster titel="Abmelden" onSchliessen={() => setAbmeldeFrage(null)} breite={460} hoehe={230}>
+          <div className="serienfrage">
+            <p>
+              Im Postausgang {abmeldeFrage === 1 ? 'liegt eine Nachricht, die' : `liegen ${abmeldeFrage} Nachrichten, die`} noch nicht gesendet{' '}
+              {abmeldeFrage === 1 ? 'wurde' : 'wurden'}. Beim Abmelden {abmeldeFrage === 1 ? 'geht sie' : 'gehen sie'} verloren.
+            </p>
+            <div className="sf-knoepfe">
+              <button
+                type="button"
+                onClick={() => {
+                  setAbmeldeFrage(null)
+                  setBackstage(false)
+                  setPostausgangOffen(true)
+                }}
+              >
+                Postausgang anzeigen
+              </button>
+              <button type="button" onClick={() => void abmelden(true)}>
+                Trotzdem abmelden
+              </button>
+              <button type="button" className="tf-haupt" onClick={() => setAbmeldeFrage(null)}>
+                Abbrechen
+              </button>
+            </div>
+          </div>
+        </Fenster>
       )}
       {a.listeFrage && (
         <Fenster titel="Liste löschen" onSchliessen={() => a.setListeFrage(null)} breite={420} hoehe={200}>

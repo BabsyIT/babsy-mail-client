@@ -123,8 +123,16 @@ export function juengster(liste: MessageSummary[], bisher: string | undefined) {
  * Text des Desktop-Hinweises. Einzeln wie Outlook (Absender, Betreff, Anfang
  * des Texts); mehr als drei auf einmal fasst er zusammen, statt den
  * Bildschirm zu fluten.
+ *
+ * Mit `ohneInhalt` (Grundeinstellung) nur «Neue Nachricht»: Benachrichtigungen
+ * erscheinen auch auf dem Sperrbildschirm und im Mitteilungscenter, wo jeder
+ * am Gerät sie lesen kann — Absender und Betreff gehören nicht dorthin.
  */
-export function hinweisTexte(neue: MessageSummary[], box: Pick<Mailbox, 'name' | 'eigenes'>) {
+export function hinweisTexte(neue: MessageSummary[], box: Pick<Mailbox, 'name' | 'eigenes'>, ohneInhalt = false) {
+  if (ohneInhalt) {
+    if (neue.length === 0) return []
+    return [{ titel: neue.length === 1 ? 'Neue Nachricht' : `${neue.length} neue Nachrichten`, text: '' }]
+  }
   const wo = box.eigenes ? '' : ` · ${box.name}`
   if (neue.length > 3) return [{ titel: `${neue.length} neue Nachrichten${wo}`, text: neue.slice(-3).map((n) => n.from?.name ?? n.subject).join(', ') + ' …' }]
   return neue.map((n) => ({

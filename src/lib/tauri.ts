@@ -31,5 +31,6 @@ export const sitzung = {
   laden: () => aufruf<SitzungInfo | null>('sitzung'),
   anmelden: (server: Server, weg: 'fenster' | 'browser') => aufruf<SitzungInfo>('anmelden', { server, weg }),
   abbrechen: () => aufruf<void>('anmeldung_abbrechen'),
-  abmelden: () => aufruf<void>('abmelden'),
+  /** Wirft `postausgang:<Anzahl>`, solange ungesendete Mails liegen und `trotzdem` fehlt. */
+  abmelden: (trotzdem = false) => aufruf<void>('abmelden', { trotzdem }),
 }

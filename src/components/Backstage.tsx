@@ -35,6 +35,9 @@ interface Props {
   onHinweise: (h: Record<string, boolean>) => void
   erinnerungsHinweise: boolean
   onErinnerungsHinweise: (an: boolean) => void
+  /** «Inhalt in Benachrichtigungen ausblenden» */
+  hinweiseOhneInhalt: boolean
+  onHinweiseOhneInhalt: (an: boolean) => void
   version: string
   /** Nur im Desktopprogramm. Gibt eine Meldung zurück. */
   onUpdatesSuchen?: () => Promise<string>
@@ -61,6 +64,8 @@ export function Backstage({
   onHinweise,
   erinnerungsHinweise,
   onErinnerungsHinweise,
+  hinweiseOhneInhalt,
+  onHinweiseOhneInhalt,
   version,
   onUpdatesSuchen,
 }: Props) {
@@ -211,6 +216,16 @@ export function Backstage({
                 Erinnerungen auch als Desktopbenachrichtigung anzeigen
               </label>
             </div>
+            <h2>Datenschutz</h2>
+            <div className="bs-hinweise">
+              <label>
+                <input type="checkbox" checked={hinweiseOhneInhalt} onChange={(e) => onHinweiseOhneInhalt(e.target.checked)} />
+                Inhalt in Benachrichtigungen ausblenden
+              </label>
+            </div>
+            <p className="bs-erklaerung">
+              Benachrichtigungen erscheinen auch auf dem Sperrbildschirm. Eingeschaltet zeigen sie nur «Neue Nachricht» bzw. «Erinnerung» mit der Zeit — ohne Absender, Betreff und Ort.
+            </p>
           </>
         )}
       </div>

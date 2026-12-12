@@ -33,11 +33,28 @@ fn sitzung(zustand: State<'_, Zustand>) -> Option<SitzungInfo> {
 /// Meldet nur dieses Gerät ab. Die Sitzung im Cockpit bleibt bestehen — die
 /// Cockpit-App auf dem Telefon teilt sie sich mit uns und flöge sonst mit raus.
 /// Die Offline-Ablage geht mit: Nach dem Abmelden liegt keine Mail mehr hier.
+///
+/// Damit geht auch der Postausgang verloren. Liegt dort noch etwas, meldet
+/// der Befehl `postausgang:<Anzahl>` und tut nichts, bis die Oberfläche
+/// nachgefragt hat und mit `trotzdem` wiederkommt. Die Prüfung liegt hier
+/// und nicht nur in der Oberfläche, damit keine Mail verloren geht, die ein
+/// Verfassen-Fenster gerade erst abgelegt hat.
 #[tauri::command]
-fn abmelden(zustand: State<'_, Zustand>) {
+fn abmelden(zustand: State<'_, Zustand>, trotzdem: Option<bool>) -> Result<(), String> {
+    let _sperre = zustand.postausgang_sperre.lock().unwrap();
+    if !trotzdem.unwrap_or(false) {
+        let konto = zustand.sitzung.lock().unwrap().as_ref().map(|s| s.email.clone());
+        if let Some(konto) = konto {
+            let offen = zustand.ablage.postausgang(&konto).len();
+            if offen > 0 {
+                return Err(format!("postausgang:{offen}"));
+            }
+        }
+    }
     *zustand.sitzung.lock().unwrap() = None;
     sitzung::vergessen(&zustand.ordner);
     zustand.ablage.vergessen();
+    Ok(())
 }
 
 /// Öffnet ein eigenes Fenster für Lesen oder Verfassen. Es lädt dieselbe

@@ -38,6 +38,12 @@ Guidelines. Daten kommen aus dem Management Cockpit
 - **Abmelden löscht nur das lokale Token** (und die Offline-Ablage), nicht
   die Sitzung im Cockpit — die teilt sich das Programm mit der Cockpit-App
   auf dem Telefon.
+  Liegt noch etwas im Postausgang, fragt das Programm vorher nach (der
+  Befehl `abmelden` verweigert ohne `trotzdem` mit `postausgang:<Anzahl>`).
+- **Desktopbenachrichtigungen** zeigen standardmässig keinen Inhalt
+  (Einstellung `hinweise.ohneInhalt`): Sie stehen auch auf dem Sperrbildschirm.
+- **CI:** Für `pull_request` nie eigene Läufer; fremde Actions immer auf den
+  vollen Commit gepinnt; `contents: write` nur in Release-Jobs.
 - **Offline:** `cockpit` merkt sich jede erfolgreiche GET-Antwort
   verschlüsselt (`src-tauri/src/ablage.rs`) und liefert sie ohne Verbindung
   mit `offline: <Zeit>`. Ohne Verbindung und ohne Ablage kommt der Fehler

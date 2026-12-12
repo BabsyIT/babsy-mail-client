@@ -84,3 +84,12 @@ test('Hinweistexte: einzeln oder zusammengefasst', () => {
   assert.equal(viele.length, 1)
   assert.equal(viele[0].titel, '5 neue Nachrichten · HR')
 })
+
+test('hinweisTexte ohne Inhalt: weder Absender noch Betreff noch Postfach', () => {
+  assert.deepEqual(hinweisTexte([], { name: 'HR', eigenes: false }, true), [])
+  const eins = hinweisTexte([msg('a', 'x')], { name: 'HR', eigenes: false }, true)
+  assert.deepEqual(eins, [{ titel: 'Neue Nachricht', text: '' }])
+  const zwei = hinweisTexte([msg('a', 'x'), msg('b', 'y')], { name: 'HR', eigenes: false }, true)
+  assert.deepEqual(zwei, [{ titel: '2 neue Nachrichten', text: '' }])
+  assert.doesNotMatch(JSON.stringify(zwei), /Nina|Betreff|HR|Hallo/)
+})
