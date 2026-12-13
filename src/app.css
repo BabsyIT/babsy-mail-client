@@ -4083,3 +4083,274 @@ button.tf-haupt:hover {
 .bs-designs + h2 {
   margin-top: 20px;
 }
+
+/* ── Etappe 6: Ordner, Signaturen, QuickSteps, Drucken ───────── */
+
+.ordnerfenster label,
+.quicksteps label,
+.signaturen label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ordnerfenster input,
+.ordnerfenster select,
+.signaturen input,
+.signaturen select,
+.quicksteps input,
+.quicksteps select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+}
+
+.of-ort {
+  margin: 0;
+  color: var(--colorNeutralForeground3);
+  font-size: 12px;
+}
+
+.of-fehler {
+  margin: 4px 0 0;
+  color: #a4262c;
+}
+
+.signaturen,
+.quicksteps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 16px;
+}
+
+.sg-oben,
+.qs-oben {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+
+.qs-oben {
+  flex: 1;
+}
+
+.sg-titel {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.sg-liste {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sg-liste ul {
+  flex: 1;
+  min-height: 90px;
+  max-height: 260px;
+  margin: 0;
+  padding: 2px;
+  overflow: auto;
+  border: 1px solid var(--colorNeutralStroke1);
+  background: var(--karte);
+  list-style: none;
+}
+
+.qs-oben .sg-liste ul {
+  max-height: none;
+}
+
+.sg-liste li {
+  padding: 3px 6px;
+  cursor: default;
+}
+
+.sg-liste li[aria-selected='true'] {
+  background: var(--auswahl);
+}
+
+.sg-liste li.sg-leer,
+.sg-hinweis {
+  color: var(--colorNeutralForeground3);
+}
+
+.sg-knoepfe,
+.sg-werkzeuge,
+.bs-optionsknoepfe {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.sg-knoepfe button,
+.sg-werkzeuge button,
+.bs-optionsknoepfe button,
+.qs-aktionen button,
+.qs-neu {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sg-werkzeuge button {
+  padding: 3px 6px;
+}
+
+.sg-standard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sg-standard label {
+  justify-content: space-between;
+}
+
+.sg-standard select {
+  flex: 0 1 260px;
+}
+
+.sg-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sg-editor iframe {
+  flex: 1;
+  min-height: 120px;
+  margin-top: 4px;
+  border: 1px solid var(--colorNeutralStroke1);
+  background: #fff;
+}
+
+.qs-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: auto;
+}
+
+.qs-aktionen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.qs-aktionen li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qs-neu {
+  align-self: flex-start;
+}
+
+/* Druckansicht: weisses Blatt im Memoformat; die Leiste verschwindet im Druck. */
+
+.druck {
+  min-height: 100vh;
+  background: var(--flaeche);
+}
+
+.druck-leiste {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--linie);
+  background: var(--karte);
+}
+
+.druck-leiste button {
+  padding: 5px 12px;
+  border: 1px solid var(--colorNeutralStroke1);
+  border-radius: 4px;
+  background: var(--karte);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.druck-leiste button.tf-haupt {
+  border-color: #00808b;
+  background: #00808b;
+  color: #fff;
+}
+
+.druck-seite {
+  max-width: 720px;
+  margin: 16px auto;
+  padding: 32px 40px;
+  background: #fff;
+  color: #1f2323;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  font: 11pt/1.4 Calibri, Carlito, 'Segoe UI', sans-serif;
+}
+
+.druck-seite h1 {
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #1f2323;
+  font-size: 16pt;
+}
+
+.druck-kopf {
+  margin-bottom: 12px;
+  border-collapse: collapse;
+}
+
+.druck-kopf th {
+  padding: 1px 12px 1px 0;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.druck-kopf td {
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+
+.druck-seite iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+
+@media print {
+  .druck-leiste {
+    display: none;
+  }
+
+  .druck,
+  .druck-seite {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    box-shadow: none;
+    max-width: none;
+  }
+}

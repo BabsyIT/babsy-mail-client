@@ -131,3 +131,15 @@ export function kategorieUmschalten(vorher: string[], name: string): string[] {
     ? vorher.filter((k) => k.toLowerCase() !== name.toLowerCase())
     : [...vorher, name]
 }
+
+/**
+ * Content-Security-Policy für den Mailtext im `iframe`. Das Cockpit hält
+ * fremde Bilder schon zurück, bis die Person «Bilder herunterladen» wählt;
+ * diese Regel ist die zweite Wand, falls ein Verweis durchrutscht (etwa in
+ * CSS `url()` oder `srcset`). Ohne Freigabe lädt der Text nichts aus dem Netz
+ * — kein Zählpixel verrät, dass und wann die Mail gelesen wurde.
+ */
+export function mailCsp(bilderErlaubt: boolean): string {
+  const bilder = bilderErlaubt ? 'data: cid: blob: https:' : 'data: cid: blob:'
+  return `default-src 'none'; img-src ${bilder}; style-src 'unsafe-inline'; font-src data:`
+}

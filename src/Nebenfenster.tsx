@@ -1,7 +1,7 @@
 import { FluentProvider, Spinner, Toast, Toaster, ToastTitle, useId, useToastController } from '@fluentui/react-components'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { EigenesFenster } from './components/EigenesFenster.tsx'
-import { Lesebereich } from './components/Lesebereich.tsx'
+import { Lesebereich, mailDokument } from './components/Lesebereich.tsx'
 import { Verfassen } from './components/Verfassen.tsx'
 import { Abgemeldet, CockpitQuelle, Offline } from './data/cockpit.ts'
 import { lokaleId } from './lib/offline.ts'
@@ -10,7 +10,10 @@ import { CockpitPersonen } from './data/personenquelle.ts'
 import type { EntwurfArt, MailQuelle } from './data/quelle.ts'
 import type { Anlage, Mailbox, MessageDetail } from './data/types.ts'
 import { useGemerkt, useSchema } from './lib/einstellungen.ts'
-import { fensterAktionen, meldeAenderung, oeffneFenster } from './lib/fenster.ts'
+import { druckeFenster, fensterAktionen, meldeAenderung, oeffneFenster } from './lib/fenster.ts'
+import { Beispielquelle } from './data/quelle.ts'
+import { inTauri } from './lib/tauri.ts'
+import { groesse, langzeit } from './lib/darstellung.ts'
 import type { Farbschema } from './theme.ts'
 
 /**
@@ -103,6 +106,7 @@ export function LeseFenster({ mailbox, id }: { mailbox: string; id: string }) {
       else if (strg && e.shiftKey && e.key.toUpperCase() === 'R') (e.preventDefault(), antworte('replyAll'))
       else if (strg && e.key.toUpperCase() === 'R') (e.preventDefault(), antworte('reply'))
       else if (strg && e.key.toUpperCase() === 'F') (e.preventDefault(), antworte('forward'))
+      else if (strg && e.key.toUpperCase() === 'P') (e.preventDefault(), versuche(() => oeffneFenster('drucken', { mailbox, id, bilder: bilder ? '1' : '' })))
       else if (e.key === 'Delete') (e.preventDefault(), loesche())
     }
     window.addEventListener('keydown', t)
@@ -125,6 +129,7 @@ export function LeseFenster({ mailbox, id }: { mailbox: string; id: string }) {
             onLoeschen={loesche}
             onAnlage={anlage}
             onBilderLaden={() => setBilder(true)}
+            bilderErlaubt={bilder}
           />
         ) : (
           <Spinner className="nf-laedt" label="Nachricht wird geladen …" />
@@ -166,6 +171,100 @@ export function VerfassenFenster({ mailbox, id, art, bezugId }: { mailbox: strin
         }}
         onHinweis={hinweis}
       />
+    </Grundgeruest>
+  )
+}
+
+/**
+ * Druckansicht im Memoformat wie Outlook: Kopf mit Absender, Datum,
+ * Empfängern und Anlagen, darunter der Text. Der Mailtext steht wie überall
+ * in einem `iframe` ohne Skripte; `allow-same-origin` braucht es nur, um
+ * seine Höhe zu messen, damit beim Drucken nichts abgeschnitten wird.
+ */
+export function DruckFenster({ mailbox, id, bilder }: { mailbox: string; id: string; bilder: boolean }) {
+  const { toasterId, hinweis } = useHinweis()
+  const quelle = useMemo(() => (inTauri() ? neueQuelle() : new Beispielquelle()), [])
+  const [n, setN] = useState<MessageDetail | null>(null)
+  const [hoehe, setHoehe] = useState(200)
+  const rahmen = useRef<HTMLIFrameElement>(null)
+  const gedruckt = useRef(false)
+
+  useEffect(() => {
+    quelle.nachricht(mailbox, id, { bilder }).then(setN, (e) => hinweis(meldung(e)))
+  }, [quelle, mailbox, id, bilder, hinweis])
+
+  useEffect(() => {
+    if (n) void fensterAktionen.titel(`${n.subject || '(kein Betreff)'} – Drucken`)
+  }, [n])
+
+  const drucken = () => druckeFenster().catch((e) => hinweis(`Drucken ging nicht: ${meldung(e)}`))
+
+  const geladen = () => {
+    const d = rahmen.current?.contentDocument
+    // Die Höhe des Inhalts, nicht des Rahmens: `scrollHeight` wäre nie kleiner als die 400 px zu Beginn.
+    if (d?.body) setHoehe(Math.ceil(d.body.getBoundingClientRect().height) + 8)
+    // Wie Outlook mit Strg+P: gleich der Druckdialog. Bilder brauchen einen Augenblick.
+    if (!gedruckt.current) {
+      gedruckt.current = true
+      setTimeout(drucken, 400)
+    }
+  }
+
+  return (
+    <Grundgeruest toasterId={toasterId}>
+      <div className="druck">
+        <div className="druck-leiste">
+          <button type="button" className="tf-haupt" onClick={drucken} disabled={!n}>
+            Drucken
+          </button>
+          <button type="button" onClick={() => (inTauri() ? fensterAktionen.zerstoeren() : window.close())}>
+            Schliessen
+          </button>
+        </div>
+        {n ? (
+          <article className="druck-seite">
+            <h1>{n.subject || '(kein Betreff)'}</h1>
+            <table className="druck-kopf">
+              <tbody>
+                <tr>
+                  <th>Von:</th>
+                  <td>{n.from ? `${n.from.name} <${n.from.address}>` : ''}</td>
+                </tr>
+                <tr>
+                  <th>Gesendet:</th>
+                  <td>{langzeit(new Date(n.receivedAt))}</td>
+                </tr>
+                <tr>
+                  <th>An:</th>
+                  <td>{n.toRecipients.join('; ')}</td>
+                </tr>
+                {n.ccRecipients.length > 0 && (
+                  <tr>
+                    <th>Cc:</th>
+                    <td>{n.ccRecipients.join('; ')}</td>
+                  </tr>
+                )}
+                {n.attachments.length > 0 && (
+                  <tr>
+                    <th>Anlagen:</th>
+                    <td>{n.attachments.map((a) => `${a.name} (${groesse(a.size)})`).join('; ')}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+            <iframe
+              ref={rahmen}
+              title="Nachrichtentext"
+              sandbox="allow-same-origin"
+              srcDoc={mailDokument(n, false, 100, bilder)}
+              style={{ height: hoehe }}
+              onLoad={geladen}
+            />
+          </article>
+        ) : (
+          <Spinner className="nf-laedt" label="Nachricht wird geladen …" />
+        )}
+      </div>
     </Grundgeruest>
   )
 }

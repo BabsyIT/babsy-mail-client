@@ -25,9 +25,9 @@ name: Release
 #
 # Sicherheit: Fremde Actions sind auf den vollen Commit gepinnt (Version als
 # Kommentar). Das Token darf im Grundsatz nur lesen; `contents: write`
-# (Release anlegen, Dateien hochladen) bekommen nur die Release-Jobs. Die
-# Apple-Secrets sieht nur der eine Schritt, der signiert — nicht npm ci und
-# nicht die übrigen Schritte.
+# (Release anlegen, Dateien hochladen) bekommen nur die Release-Jobs, die es
+# brauchen. Die Apple-Secrets sieht nur der eine Schritt, der signiert — nicht
+# npm ci und nicht die übrigen Schritte.
 
 on:
   push:

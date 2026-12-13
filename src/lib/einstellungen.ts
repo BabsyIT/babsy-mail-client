@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { dunklesTheme, hellesTheme, type Farbschema } from '../theme.ts'
 import { STANDARDKATEGORIEN, type Kategorie } from './mailansicht.ts'
 
+/** Ereignis, wenn sich ein gemerkter Wert in diesem Fenster ändert. */
+const GEMERKT = 'babsy-mail-gemerkt'
+
 /**
  * Merkt sich Einstellungen über einen Neustart hinweg — wie Outlook. Alle
  * Fenster des Programms teilen sich denselben Speicher, darum öffnet ein
@@ -17,8 +20,37 @@ export function useGemerkt<T>(schluessel: string, anfang: T) {
     }
   })
   useEffect(() => {
-    localStorage.setItem(`babsy-mail.${schluessel}`, JSON.stringify(wert))
+    const k = `babsy-mail.${schluessel}`
+    const roh = JSON.stringify(wert)
+    if (localStorage.getItem(k) === roh) return
+    localStorage.setItem(k, roh)
+    window.dispatchEvent(new CustomEvent(GEMERKT, { detail: k }))
   }, [schluessel, wert])
+  // Mitziehen, was ein anderer Teil dieses Fensters (eigenes Ereignis) oder
+  // ein anderes Fenster (`storage`) ändert — etwa neue Signaturen oder
+  // QuickSteps, während Haupt- und Verfassen-Fenster offen sind.
+  useEffect(() => {
+    const k = `babsy-mail.${schluessel}`
+    const nachladen = (geaendert: string | null) => {
+      if (geaendert !== k) return
+      const roh = localStorage.getItem(k)
+      if (roh === null) return
+      try {
+        const neu = JSON.parse(roh) as T
+        setWert((alt) => (JSON.stringify(alt) === roh ? alt : neu))
+      } catch {
+        // Kaputter Eintrag: beim eigenen Wert bleiben.
+      }
+    }
+    const hier = (e: Event) => nachladen((e as CustomEvent<string>).detail)
+    const anderswo = (e: StorageEvent) => nachladen(e.key)
+    window.addEventListener(GEMERKT, hier)
+    window.addEventListener('storage', anderswo)
+    return () => {
+      window.removeEventListener(GEMERKT, hier)
+      window.removeEventListener('storage', anderswo)
+    }
+  }, [schluessel])
   return [wert, setWert] as const
 }
 

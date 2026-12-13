@@ -8,6 +8,7 @@ mod sitzung;
 
 use sitzung::{Sitzung, SitzungInfo};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, State, WebviewWindowBuilder};
@@ -23,6 +24,9 @@ pub struct Zustand {
     ablage: ablage::Ablage,
     /// Zwei Fenster legen gleichzeitig in den Postausgang: nacheinander.
     postausgang_sperre: Mutex<()>,
+    /// «Offline arbeiten»: keine Verbindung zum Cockpit aufnehmen, auch wenn
+    /// eine da wäre. Gilt für alle Fenster.
+    offline_arbeiten: AtomicBool,
 }
 
 #[tauri::command]
@@ -30,30 +34,53 @@ fn sitzung(zustand: State<'_, Zustand>) -> Option<SitzungInfo> {
     zustand.sitzung.lock().unwrap().as_ref().map(SitzungInfo::from)
 }
 
-/// Meldet nur dieses Gerät ab. Die Sitzung im Cockpit bleibt bestehen — die
-/// Cockpit-App auf dem Telefon teilt sie sich mit uns und flöge sonst mit raus.
-/// Die Offline-Ablage geht mit: Nach dem Abmelden liegt keine Mail mehr hier.
+/// Meldet dieses Gerät ab: lokal und im Cockpit. Das Cockpit beendet dabei
+/// nur die Sitzung dieses Tokens (das Token wird dort ungültig, auch wenn hier
+/// eine Kopie überlebt hätte); die Cockpit-App auf dem Telefon hat ihre eigene
+/// und bleibt angemeldet. Ältere Cockpits kennen die Route nicht (404) — und
+/// offline geht es auch: Abmelden klappt lokal immer.
 ///
-/// Damit geht auch der Postausgang verloren. Liegt dort noch etwas, meldet
-/// der Befehl `postausgang:<Anzahl>` und tut nichts, bis die Oberfläche
-/// nachgefragt hat und mit `trotzdem` wiederkommt. Die Prüfung liegt hier
-/// und nicht nur in der Oberfläche, damit keine Mail verloren geht, die ein
-/// Verfassen-Fenster gerade erst abgelegt hat.
+/// Die Offline-Ablage und die geöffneten Anlagen im Temp-Ordner gehen mit:
+/// Nach dem Abmelden liegt keine Mail mehr hier. Damit geht auch der
+/// Postausgang verloren. Liegt dort noch etwas, meldet der Befehl
+/// `postausgang:<Anzahl>` und tut nichts, bis die Oberfläche nachgefragt hat
+/// und mit `trotzdem` wiederkommt. Die Prüfung liegt hier und nicht nur in der
+/// Oberfläche, damit keine Mail verloren geht, die ein Verfassen-Fenster gerade
+/// erst abgelegt hat.
 #[tauri::command]
-fn abmelden(zustand: State<'_, Zustand>, trotzdem: Option<bool>) -> Result<(), String> {
-    let _sperre = zustand.postausgang_sperre.lock().unwrap();
-    if !trotzdem.unwrap_or(false) {
-        let konto = zustand.sitzung.lock().unwrap().as_ref().map(|s| s.email.clone());
-        if let Some(konto) = konto {
-            let offen = zustand.ablage.postausgang(&konto).len();
-            if offen > 0 {
-                return Err(format!("postausgang:{offen}"));
+async fn abmelden(
+    app: tauri::AppHandle,
+    zustand: State<'_, Zustand>,
+    trotzdem: Option<bool>,
+) -> Result<(), String> {
+    // Die Sperren (std::sync::Mutex) dürfen nicht über ein `.await` gehalten
+    // werden — deshalb alles Lokale in diesem Block, das Cockpit danach.
+    let s = {
+        let _sperre = zustand.postausgang_sperre.lock().unwrap();
+        if !trotzdem.unwrap_or(false) {
+            let konto = zustand.sitzung.lock().unwrap().as_ref().map(|s| s.email.clone());
+            if let Some(konto) = konto {
+                let offen = zustand.ablage.postausgang(&konto).len();
+                if offen > 0 {
+                    return Err(format!("postausgang:{offen}"));
+                }
             }
         }
+        let s = zustand.sitzung.lock().unwrap().take();
+        sitzung::vergessen(&zustand.ordner);
+        zustand.ablage.vergessen();
+        s
+    };
+    cockpit::anlagen_aufraeumen(&app);
+    if let Some(s) = s {
+        let _ = zustand
+            .http
+            .post(format!("{}/api/mobile/logout", s.server.basis()))
+            .bearer_auth(&s.token)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await;
     }
-    *zustand.sitzung.lock().unwrap() = None;
-    sitzung::vergessen(&zustand.ordner);
-    zustand.ablage.vergessen();
     Ok(())
 }
 
@@ -68,6 +95,7 @@ async fn fenster_oeffnen(
     let (breite, hoehe, min_b, min_h) = match art.as_str() {
         "lesen" => (900.0, 720.0, 520.0, 400.0),
         "verfassen" => (980.0, 760.0, 640.0, 480.0),
+        "drucken" => (820.0, 900.0, 600.0, 400.0),
         _ => return Err(format!("Unbekannte Fensterart: {art}")),
     };
     let mut abfrage = url::form_urlencoded::Serializer::new(String::new());
@@ -109,6 +137,19 @@ fn links_nach_aussen<'a, R: tauri::Runtime, M: Manager<R>>(
     })
 }
 
+/// Druckdialog des Systems für das aufrufende Fenster. `window.print()` geht
+/// im WKWebView von macOS nicht; dieser Weg geht auf allen drei Systemen.
+#[tauri::command]
+fn drucken(fenster: tauri::WebviewWindow) -> Result<(), String> {
+    fenster.print().map_err(|e| e.to_string())
+}
+
+/// «Offline arbeiten» ein- oder ausschalten, wie im Menüband «Senden/Empfangen».
+#[tauri::command]
+fn offline_arbeiten(zustand: State<'_, Zustand>, an: bool) {
+    zustand.offline_arbeiten.store(an, Ordering::Relaxed);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -132,6 +173,7 @@ pub fn run() {
                 http,
                 ablage: ablage::Ablage::neu(app.path().app_cache_dir().ok(), ordner.clone()),
                 postausgang_sperre: Mutex::new(()),
+                offline_arbeiten: AtomicBool::new(false),
                 ordner,
             });
 
@@ -154,6 +196,8 @@ pub fn run() {
             sitzung,
             abmelden,
             fenster_oeffnen,
+            drucken,
+            offline_arbeiten,
             anmeldung::anmelden,
             anmeldung::anmeldung_abbrechen,
             cockpit::cockpit,

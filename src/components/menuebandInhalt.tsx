@@ -12,8 +12,8 @@ import {
   Filter20Regular,
   Flag24Regular,
   Flash24Regular,
+  FolderAdd24Regular,
   FolderArrowRight24Regular,
-  FolderOpen24Regular,
   Important24Regular,
   Info24Regular,
   MailAdd24Regular,
@@ -25,12 +25,15 @@ import {
   PanelRight20Regular,
   PersonFeedback24Regular,
   PersonSearch24Regular,
+  PlugDisconnected24Regular,
+  Print24Regular,
   QuestionCircle24Regular,
   ReadAloud24Regular,
+  Rename24Regular,
+  Stop24Regular,
   Star20Regular,
   Tag24Regular,
   TextDirectionVertical20Regular,
-  Settings24Regular,
 } from '@fluentui/react-icons'
 import type { Kennzeichnung, MailFolder } from '../data/types.ts'
 import { FILTERNAMEN, type Kategorie, type MailFilter } from '../lib/mailansicht.ts'
@@ -86,7 +89,22 @@ export interface Handlungen {
   unterhaltungen: boolean
   unterhaltungenUmschalten: () => void
   tastenkombinationen: () => void
-  nichtImModell: (was: string) => void
+  /** Gespeicherte QuickSteps, in der Reihenfolge des Menüs. */
+  quicksteps: { id: string; name: string }[]
+  quickstepAusfuehren: (id: string) => void
+  quickstepsVerwalten: (neu?: boolean) => void
+  drucken: () => void
+  liestVor: boolean
+  vorlesen: () => void
+  offline: boolean
+  offlineUmschalten: () => void
+  /** Den gewählten Ordner darf man umbenennen und löschen (kein Standardordner). */
+  ordnerBearbeitbar: boolean
+  neuerOrdner: () => void
+  ordnerUmbenennen: () => void
+  ordnerLoeschen: () => void
+  hilfe: () => void
+  feedback: () => void
 }
 
 export function hauptReiter(h: Handlungen): Reiter[] {
@@ -135,10 +153,9 @@ export function hauptReiter(h: Handlungen): Reiter[] {
             {
               id: 'quicksteps', label: 'QuickSteps', icon: <Flash24Regular />, groesse: 'gross', nurKlassisch: true,
               menu: [
-                { label: 'An Vorgesetzte(n)', aktion: () => h.nichtImModell('QuickSteps') },
-                { label: 'Erledigt', aktion: () => h.nichtImModell('QuickSteps') },
-                { label: 'Teamnachricht', aktion: () => h.nichtImModell('QuickSteps') },
-                { label: 'Neuen QuickStep erstellen…', aktion: () => h.nichtImModell('QuickSteps') },
+                ...h.quicksteps.map((q) => ({ label: q.name, aktion: () => h.quickstepAusfuehren(q.id), deaktiviert: ohneAuswahl })),
+                { label: 'Neuen QuickStep erstellen…', aktion: () => h.quickstepsVerwalten(true), trenner: h.quicksteps.length > 0 },
+                { label: 'QuickSteps verwalten…', aktion: () => h.quickstepsVerwalten() },
               ],
             },
           ],
@@ -208,7 +225,19 @@ export function hauptReiter(h: Handlungen): Reiter[] {
         },
         {
           label: 'Sprache',
-          befehle: [{ id: 'vorlesen', label: 'Laut vorlesen', icon: <ReadAloud24Regular />, groesse: 'gross', aktion: () => h.nichtImModell('Vorlesen'), nurKlassisch: true }],
+          befehle: [
+            {
+              id: 'vorlesen', label: h.liestVor ? 'Vorlesen beenden' : 'Laut vorlesen', icon: h.liestVor ? <Stop24Regular /> : <ReadAloud24Regular />,
+              groesse: 'gross', aktion: h.vorlesen, gedrueckt: h.liestVor, deaktiviert: ohneAuswahl && !h.liestVor, nurKlassisch: true,
+              tooltip: 'Die gewählte Nachricht vorlesen',
+            },
+          ],
+        },
+        {
+          label: 'Drucken',
+          befehle: [
+            { id: 'drucken', label: 'Drucken', icon: <Print24Regular />, groesse: 'klein', aktion: h.drucken, deaktiviert: ohneAuswahl, nurKlassisch: true, tooltip: 'Drucken (Strg+P)' },
+          ],
         },
       ],
     },
@@ -227,7 +256,12 @@ export function hauptReiter(h: Handlungen): Reiter[] {
         },
         {
           label: 'Einstellungen',
-          befehle: [{ id: 'offline', label: 'Offline arbeiten', icon: <Settings24Regular />, groesse: 'gross', deaktiviert: true, tooltip: 'Kommt mit Etappe 5' }],
+          befehle: [
+            {
+              id: 'offline', label: 'Offline arbeiten', icon: <PlugDisconnected24Regular />, groesse: 'gross', gedrueckt: h.offline, aktion: h.offlineUmschalten,
+              tooltip: 'Nicht mit dem Cockpit verbinden: Gelesenes kommt aus der Offline-Ablage, Mails warten im Postausgang.',
+            },
+          ],
         },
       ],
     },
@@ -238,7 +272,16 @@ export function hauptReiter(h: Handlungen): Reiter[] {
       gruppen: [
         {
           label: 'Neu',
-          befehle: [{ id: 'neuer-ordner', label: 'Neuer Ordner', icon: <FolderOpen24Regular />, groesse: 'gross', aktion: () => h.nichtImModell('Ordner anlegen') }],
+          befehle: [
+            { id: 'neuer-ordner', label: 'Neuer Ordner', icon: <FolderAdd24Regular />, groesse: 'gross', keytip: 'N', aktion: h.neuerOrdner, tooltip: 'Unterordner im gewählten Ordner anlegen' },
+          ],
+        },
+        {
+          label: 'Aktionen',
+          befehle: [
+            { id: 'ordner-umbenennen', label: 'Ordner umbenennen', icon: <Rename24Regular />, groesse: 'klein', aktion: h.ordnerUmbenennen, deaktiviert: !h.ordnerBearbeitbar },
+            { id: 'ordner-loeschen', label: 'Ordner löschen', icon: <Delete24Regular />, groesse: 'klein', aktion: h.ordnerLoeschen, deaktiviert: !h.ordnerBearbeitbar },
+          ],
         },
         {
           label: 'Aufräumen',
@@ -313,9 +356,9 @@ export function hauptReiter(h: Handlungen): Reiter[] {
         {
           label: 'Hilfe',
           befehle: [
-            { id: 'hilfe', label: 'Hilfe', icon: <QuestionCircle24Regular />, groesse: 'gross', aktion: () => h.nichtImModell('Hilfe') },
+            { id: 'hilfe', label: 'Hilfe', icon: <QuestionCircle24Regular />, groesse: 'gross', aktion: h.hilfe, tooltip: 'Anleitung im Browser öffnen' },
             { id: 'tasten', label: 'Tastenkombinationen', icon: <Info24Regular />, groesse: 'gross', aktion: h.tastenkombinationen },
-            { id: 'feedback', label: 'Feedback', icon: <PersonFeedback24Regular />, groesse: 'gross', aktion: () => h.nichtImModell('Feedback') },
+            { id: 'feedback', label: 'Feedback', icon: <PersonFeedback24Regular />, groesse: 'gross', aktion: h.feedback, tooltip: 'Fehler melden oder etwas vorschlagen (öffnet GitHub im Browser)' },
           ],
         },
       ],

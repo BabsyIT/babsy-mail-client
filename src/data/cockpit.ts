@@ -129,6 +129,18 @@ export class CockpitQuelle implements MailQuelle {
     return r.id
   }
 
+  async ordnerAnlegen(mailbox: string, name: string, parentId: string | null) {
+    await this.anfrage('POST', '/folders', { mailbox }, { mailbox, name, parentId })
+  }
+
+  async ordnerUmbenennen(mailbox: string, id: string, name: string) {
+    await this.anfrage('PATCH', `/folders/${encodeURIComponent(id)}`, { mailbox }, { mailbox, name })
+  }
+
+  async ordnerLoeschen(mailbox: string, id: string) {
+    await this.anfrage('DELETE', `/folders/${encodeURIComponent(id)}`, { mailbox })
+  }
+
   async kennzeichnen(mailbox: string, id: string, flag: Kennzeichnung) {
     await this.anfrage('POST', `/messages/${encodeURIComponent(id)}/flag`, {}, { mailbox, flagStatus: flag })
   }
