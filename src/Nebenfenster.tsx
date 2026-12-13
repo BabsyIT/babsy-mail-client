@@ -106,7 +106,7 @@ export function LeseFenster({ mailbox, id }: { mailbox: string; id: string }) {
       else if (strg && e.shiftKey && e.key.toUpperCase() === 'R') (e.preventDefault(), antworte('replyAll'))
       else if (strg && e.key.toUpperCase() === 'R') (e.preventDefault(), antworte('reply'))
       else if (strg && e.key.toUpperCase() === 'F') (e.preventDefault(), antworte('forward'))
-      else if (strg && e.key.toUpperCase() === 'P') (e.preventDefault(), versuche(() => oeffneFenster('drucken', { mailbox, id })))
+      else if (strg && e.key.toUpperCase() === 'P') (e.preventDefault(), versuche(() => oeffneFenster('drucken', { mailbox, id, bilder: bilder ? '1' : '' })))
       else if (e.key === 'Delete') (e.preventDefault(), loesche())
     }
     window.addEventListener('keydown', t)
@@ -129,6 +129,7 @@ export function LeseFenster({ mailbox, id }: { mailbox: string; id: string }) {
             onLoeschen={loesche}
             onAnlage={anlage}
             onBilderLaden={() => setBilder(true)}
+            bilderErlaubt={bilder}
           />
         ) : (
           <Spinner className="nf-laedt" label="Nachricht wird geladen …" />
@@ -180,7 +181,7 @@ export function VerfassenFenster({ mailbox, id, art, bezugId }: { mailbox: strin
  * in einem `iframe` ohne Skripte; `allow-same-origin` braucht es nur, um
  * seine Höhe zu messen, damit beim Drucken nichts abgeschnitten wird.
  */
-export function DruckFenster({ mailbox, id }: { mailbox: string; id: string }) {
+export function DruckFenster({ mailbox, id, bilder }: { mailbox: string; id: string; bilder: boolean }) {
   const { toasterId, hinweis } = useHinweis()
   const quelle = useMemo(() => (inTauri() ? neueQuelle() : new Beispielquelle()), [])
   const [n, setN] = useState<MessageDetail | null>(null)
@@ -189,8 +190,8 @@ export function DruckFenster({ mailbox, id }: { mailbox: string; id: string }) {
   const gedruckt = useRef(false)
 
   useEffect(() => {
-    quelle.nachricht(mailbox, id).then(setN, (e) => hinweis(meldung(e)))
-  }, [quelle, mailbox, id, hinweis])
+    quelle.nachricht(mailbox, id, { bilder }).then(setN, (e) => hinweis(meldung(e)))
+  }, [quelle, mailbox, id, bilder, hinweis])
 
   useEffect(() => {
     if (n) void fensterAktionen.titel(`${n.subject || '(kein Betreff)'} – Drucken`)
@@ -255,7 +256,7 @@ export function DruckFenster({ mailbox, id }: { mailbox: string; id: string }) {
               ref={rahmen}
               title="Nachrichtentext"
               sandbox="allow-same-origin"
-              srcDoc={mailDokument(n, false, 100)}
+              srcDoc={mailDokument(n, false, 100, bilder)}
               style={{ height: hoehe }}
               onLoad={geladen}
             />

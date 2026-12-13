@@ -693,7 +693,8 @@ export function App() {
   // ── Drucken ──────────────────────────────────────────────────
   // Wie Outlook im Memoformat; das Druckfenster öffnet den Druckdialog selbst.
   const drucken = (id = ausgewaehlt) =>
-    id && versuche(() => oeffneFenster('drucken', { mailbox: auswahl.mailbox, id }))
+    // Fremde Bilder nur, wenn sie für diese Nachricht schon freigegeben sind.
+    id && versuche(() => oeffneFenster('drucken', { mailbox: auswahl.mailbox, id, bilder: bilderFuer === id ? '1' : '' }))
 
   // ── Laut vorlesen ────────────────────────────────────────────
   const [liestVor, setLiestVor] = useState(false)
@@ -1186,6 +1187,7 @@ export function App() {
                   onLoeschen={() => loesche()}
                   onAnlage={anlage(detail?.id ?? '')}
                   onBilderLaden={() => setBilderFuer(ausgewaehlt)}
+                  bilderErlaubt={!!detail && bilderFuer === detail.id}
                   zusatz={
                     einladung && (
                       <Einladungsleiste

@@ -15,7 +15,7 @@ createRoot(document.getElementById('root')!).render(
     {art === 'lesen' ? (
       <LeseFenster mailbox={p('mailbox')} id={p('id')} />
     ) : art === 'drucken' ? (
-      <DruckFenster mailbox={p('mailbox')} id={p('id')} />
+      <DruckFenster mailbox={p('mailbox')} id={p('id')} bilder={p('bilder') === '1'} />
     ) : art === 'verfassen' ? (
       <VerfassenFenster mailbox={p('mailbox')} id={p('id')} art={(p('art') || 'new') as EntwurfArt} bezugId={p('bezugId') || undefined} />
     ) : (
