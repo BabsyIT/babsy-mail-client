@@ -41,6 +41,10 @@ interface Props {
   version: string
   /** Nur im Desktopprogramm. Gibt eine Meldung zurück. */
   onUpdatesSuchen?: () => Promise<string>
+  /** Die gewählte Nachricht drucken — fehlt ohne Auswahl. */
+  onDrucken?: () => void
+  onSignaturen: () => void
+  onQuickSteps: () => void
 }
 
 /**
@@ -68,6 +72,9 @@ export function Backstage({
   onHinweiseOhneInhalt,
   version,
   onUpdatesSuchen,
+  onDrucken,
+  onSignaturen,
+  onQuickSteps,
 }: Props) {
   const [seite, setSeite] = useState<Seite>('info')
   const [updateText, setUpdateText] = useState('')
@@ -171,7 +178,20 @@ export function Backstage({
         {seite === 'drucken' && (
           <>
             <h1>Drucken</h1>
-            <p>Drucken kommt mit dem Tauri-Gerüst — dort steht der Druckdialog des Systems zur Verfügung.</p>
+            <div className="bs-kachel">
+                <button type="button" className="bs-kachel-knopf" onClick={onDrucken} disabled={!onDrucken}>
+                  <Print24Regular />
+                  <span>Drucken</span>
+                </button>
+                <div>
+                  <h2>Memoformat</h2>
+                  <p>
+                    {onDrucken
+                      ? 'Druckt die gewählte Nachricht mit Absender, Empfängern und Anlagen über den Druckdialog des Systems — dort lässt sie sich auch als PDF speichern.'
+                      : 'Wählen Sie zuerst eine Nachricht aus.'}
+                  </p>
+                </div>
+            </div>
           </>
         )}
         {seite === 'optionen' && (
@@ -194,6 +214,15 @@ export function Backstage({
                   {label}
                 </label>
               ))}
+            </div>
+            <h2>E-Mail</h2>
+            <div className="bs-optionsknoepfe">
+              <button type="button" onClick={onSignaturen}>
+                Signaturen…
+              </button>
+              <button type="button" onClick={onQuickSteps}>
+                QuickSteps…
+              </button>
             </div>
             <h2>Nachrichteneingang</h2>
             <p className="bs-erklaerung">Beim Eintreffen neuer Nachrichten eine Desktopbenachrichtigung anzeigen — für diese Postfächer:</p>

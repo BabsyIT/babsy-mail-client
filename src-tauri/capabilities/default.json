@@ -1,11 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Rechte der Programmfenster: Fensterbedienung für die eigenen Titelleisten und Nachrichten zwischen den Fenstern.",
+  "description": "Rechte der Programmfenster (Haupt-, Lese-, Verfassen- und Druckfenster): Fensterbedienung für die eigenen Titelleisten und Nachrichten zwischen den Fenstern.",
   "windows": [
     "main",
     "lesen-*",
-    "verfassen-*"
+    "verfassen-*",
+    "drucken-*"
   ],
   "permissions": [
     "core:default",

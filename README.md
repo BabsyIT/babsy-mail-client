@@ -38,6 +38,7 @@ Die Kontoeinrichtung von Outlook fällt weg. Angemeldet wird über das Cockpit (
 | 3 ✅ | Kalender: Tag, Arbeitswoche, Woche, Monat, Datumsnavigator, eigene und geteilte Kalender übereinander, Termine anlegen, ändern, verschieben (Ziehen) und löschen, Besprechungen mit Teams, Zusagen/Ablehnen auch aus der Einladungsmail, Serien, Erinnerungen, Terminplanung mit Frei/Gebucht — braucht Cockpit-PR #538 |
 | 4 ✅ | Personen: eigene Kontakte und die der geteilten Postfächer, Babsy-Verzeichnis aus dem Cockpit, Visitenkarte, Kontakte bearbeiten, Adressvorschläge, Adressbuch und «Namen überprüfen» beim Verfassen. Aufgaben: Microsoft To Do mit Listen, Fälligkeit, Erinnerung, Wichtigkeit, gekennzeichnete E-Mails und die offenen Bewilligungen aus dem Cockpit — braucht Cockpit-PR #539 |
 | 5 ✅ | Offline lesen (Mail, Kalender, Kontakte, Aufgaben, verschlüsselt), Postausgang, Desktopbenachrichtigungen für neue Mail (je Postfach) und Erinnerungen, automatische Updates, Linux ARM64, Signieren für macOS vorbereitet |
+| 6 ✅ | Ordner anlegen, umbenennen und löschen, Drucken im Memoformat (auch als PDF), QuickSteps, Signaturen je Postfach, Laut vorlesen, «Offline arbeiten», Hilfe und Feedback |
 
 ## Kalender
 
@@ -60,6 +61,20 @@ Was Babsy Mail einmal vom Cockpit gelesen hat — Ordner, Mailliste, geöffnete 
 Die Ablage ist verschlüsselt (XChaCha20-Poly1305); der Schlüssel liegt wie das Sitzungstoken im Schlüsselbund des Systems. Sie ist je Konto getrennt, hält höchstens 200 MB (das Älteste fällt zuerst heraus) und verschwindet beim Abmelden ganz (`src-tauri/src/ablage.rs`).
 
 Ohne Verbindung lassen sich Mails schreiben, beantworten und weiterleiten (das Zitat kommt aus der gemerkten Nachricht). «Senden» legt sie in den **Postausgang**; das Hauptfenster schickt sie los, sobald das Cockpit wieder antwortet, spätestens nach einer Minute — oder sofort mit **F9**. Anlagen anfügen geht erst wieder mit Verbindung. Termine, Kontakte und Aufgaben sind offline nur lesbar.
+
+Mit **Offline arbeiten** (*Senden/Empfangen*) bleibt das Programm auch mit Verbindung beim gemerkten Stand: Gelesenes kommt aus der Ablage, Mails warten im Postausgang. Die Einstellung gilt für alle Fenster und bleibt über einen Neustart erhalten.
+
+## Ordner, Drucken, QuickSteps und Signaturen
+
+**Ordner** legt man über *Ordner → Neuer Ordner* oder das Kontextmenü im Ordnerbereich an — als Unterordner des gewählten Ordners. Eigene Ordner lassen sich umbenennen und löschen; wie in Outlook wandert ein gelöschter Ordner samt Inhalt in «Gelöschte Elemente». Standardordner bleiben, wie sie sind.
+
+**Drucken** (Strg+P, im Hauptfenster und im Lesefenster, oder *Datei → Drucken*) öffnet die Nachricht im Memoformat mit Absender, Empfängern und Anlagen und gleich den Druckdialog des Systems; dort lässt sie sich auch als PDF speichern.
+
+**QuickSteps** (*Start → QuickSteps*) erledigen mehrere Handgriffe auf einen Klick: als gelesen markieren, kennzeichnen, kategorisieren, verschieben, löschen, antworten, weiterleiten, neue Nachricht. «An Vorgesetzte(n)» und «Teamnachricht» fragen beim ersten Mal nach den Empfängern. Ordner stehen als Standardordner oder Name im QuickStep, darum wirkt derselbe QuickStep in jedem Postfach. QuickSteps liegen wie in Outlook nur auf dem Gerät.
+
+**Signaturen** (*Datei → Optionen → Signaturen…* oder im Verfassen-Fenster) lassen sich je Postfach als Standard für neue Nachrichten und für Antworten festlegen. Beim Wechsel des Absenders tauscht das Verfassen-Fenster die Signatur aus. Auch sie liegen nur auf dem Gerät.
+
+**Laut vorlesen** nutzt die Sprachausgabe des Systems; ist dort keine deutsche Stimme eingerichtet, liest die Standardstimme.
 
 ## Benachrichtigungen
 

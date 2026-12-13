@@ -18,6 +18,9 @@ import { Menueband, type KeytipStufe, type Reiter } from './components/Menueband
 import { hauptReiter, type Lesebereich as LesebereichLage, type Sortierung } from './components/menuebandInhalt.tsx'
 import { Navigationsleiste, type Modul } from './components/Navigationsleiste.tsx'
 import { Ordnerbereich, type Auswahl } from './components/Ordnerbereich.tsx'
+import { OrdnerFenster, type OrdnerAuftrag } from './components/OrdnerFenster.tsx'
+import { EmpfaengerFrage, QuickStepFenster } from './components/QuickStepFenster.tsx'
+import { SignaturFenster } from './components/SignaturFenster.tsx'
 import { Statusleiste } from './components/Statusleiste.tsx'
 import { Titelleiste } from './components/Titelleiste.tsx'
 import { Anmeldung } from './components/Anmeldung.tsx'
@@ -44,7 +47,10 @@ import { useAktualisierung, useErinnerungsHinweise, useNeueMail, usePostausgang 
 import { lokaleId, standText } from './lib/offline.ts'
 import { Beispielquelle, type EntwurfArt, type MailQuelle } from './data/quelle.ts'
 import type { Anlage, Einladung, Kennzeichnung, Mailbox, MailFolder, MessageDetail, MessageSummary } from './data/types.ts'
-import { inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
+import { aufruf, inTauri, SERVER, sitzung, type SitzungInfo } from './lib/tauri.ts'
+import { ablauf, brauchtNachricht, fehlendeEmpfaenger, findeOrdner, mitEmpfaengern, STANDARD_QUICKSTEPS, type QuickStep } from './lib/quicksteps.ts'
+import { KEINE_SIGNATUREN, type Signaturen } from './lib/signaturen.ts'
+import { feedbackAdresse, HILFE_ADRESSE, vorlesetext } from './lib/hilfe.ts'
 import { istMac, useGemerkt, useKategorien, useSchema } from './lib/einstellungen.ts'
 import { alleKategorien, FILTERNAMEN, kategorieUmschalten, type Kategorie, type MailFilter } from './lib/mailansicht.ts'
 import { presetFuer, regelAusNachricht, type PostfachKategorie, type RegelEingabe } from './lib/postfachEinstellungen.ts'
@@ -657,7 +663,143 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hinweis, neuLaden])
 
-  const nichtImModell = (was: string) => hinweis(`${was}: kommt in einer späteren Etappe.`)
+
+  // ── Ordner anlegen, umbenennen, löschen ──────────────────────
+  const [ordnerAuftrag, setOrdnerAuftrag] = useState<OrdnerAuftrag | null>(null)
+  const ordnerAusfuehren = async (name: string) => {
+    const o = ordnerAuftrag
+    if (!o) return
+    if (o.art === 'neu') {
+      await quelle.ordnerAnlegen(o.mailbox, name, o.eltern?.id ?? null)
+      // Wie Outlook: Der Elternordner klappt auf, damit man den neuen sieht.
+      if (o.eltern) setZugeklappt((z) => z.filter((x) => x !== `${o.mailbox}/${o.eltern!.id}`))
+      setStatus(`Ordner «${name}» erstellt.`)
+    } else if (o.art === 'umbenennen') {
+      await quelle.ordnerUmbenennen(o.mailbox, o.ordner.id, name)
+      setStatus(`Ordner in «${name}» umbenannt.`)
+    } else {
+      await quelle.ordnerLoeschen(o.mailbox, o.ordner.id)
+      // Der gelöschte Ordner war gewählt: zurück in den Posteingang.
+      if (auswahl.ordnerId === o.ordner.id) {
+        const eingang = (ordnerJe[o.mailbox] ?? []).find((x) => x.isInbox)
+        if (eingang) waehleOrdner({ mailbox: o.mailbox, ordnerId: eingang.id })
+      }
+      setStatus(`Ordner «${o.ordner.displayName}» gelöscht.`)
+    }
+    setOrdnerAuftrag(null)
+    neuLaden()
+  }
+
+  // ── Drucken ──────────────────────────────────────────────────
+  // Wie Outlook im Memoformat; das Druckfenster öffnet den Druckdialog selbst.
+  const drucken = (id = ausgewaehlt) =>
+    // Fremde Bilder nur, wenn sie für diese Nachricht schon freigegeben sind.
+    id && versuche(() => oeffneFenster('drucken', { mailbox: auswahl.mailbox, id, bilder: bilderFuer === id ? '1' : '' }))
+
+  // ── Laut vorlesen ────────────────────────────────────────────
+  const [liestVor, setLiestVor] = useState(false)
+  const vorlesenBeenden = useCallback(() => {
+    window.speechSynthesis?.cancel()
+    setLiestVor(false)
+  }, [])
+  const vorlesen = () => {
+    const sprache = window.speechSynthesis
+    if (!sprache || typeof SpeechSynthesisUtterance === 'undefined')
+      return hinweis('Vorlesen geht hier nicht: Auf diesem System ist keine Sprachausgabe eingerichtet.')
+    if (liestVor) return vorlesenBeenden()
+    if (!detail) return
+    const u = new SpeechSynthesisUtterance(vorlesetext(detail))
+    const stimmen = sprache.getVoices()
+    u.voice = stimmen.find((v) => v.lang === 'de-CH') ?? stimmen.find((v) => v.lang.startsWith('de')) ?? null
+    u.lang = u.voice?.lang ?? 'de-CH'
+    u.onend = () => setLiestVor(false)
+    u.onerror = (e) => {
+      setLiestVor(false)
+      // Abgebrochen (andere Nachricht, «Beenden») ist kein Fehler.
+      if (e.error !== 'interrupted' && e.error !== 'canceled') hinweis('Vorlesen ging nicht: Die Sprachausgabe des Systems hat abgelehnt.')
+    }
+    sprache.cancel()
+    sprache.speak(u)
+    setLiestVor(true)
+  }
+  // Eine andere Nachricht gewählt: nicht weiter die alte vorlesen.
+  useEffect(() => vorlesenBeenden, [ausgewaehlt, vorlesenBeenden])
+
+  // ── Offline arbeiten ─────────────────────────────────────────
+  const [offlineArbeiten, setOfflineArbeiten] = useGemerkt('offlineArbeiten', false)
+  useEffect(() => {
+    if (!desktop) return
+    aufruf('offline_arbeiten', { an: offlineArbeiten })
+      .then(() => setStand((s) => s + 1))
+      .catch((e) => hinweis(e instanceof Error ? e.message : String(e)))
+  }, [desktop, offlineArbeiten, hinweis])
+  const offlineUmschalten = () => {
+    if (!desktop) return hinweis('Offline arbeiten gibt es nur im Desktopprogramm.')
+    setOfflineArbeiten((o) => !o)
+    setStatus(offlineArbeiten ? 'Verbindung wird hergestellt …' : 'Offline arbeiten: Neue Mails warten im Postausgang.')
+  }
+
+  // ── QuickSteps ───────────────────────────────────────────────
+  const [quicksteps, setQuicksteps] = useGemerkt<QuickStep[]>('quicksteps', STANDARD_QUICKSTEPS)
+  const [quickstepsOffen, setQuickstepsOffen] = useState<{ neu: boolean } | null>(null)
+  const [empfaengerFrage, setEmpfaengerFrage] = useState<QuickStep | null>(null)
+  const [signaturen, setSignaturen] = useGemerkt<Signaturen>('signaturen', KEINE_SIGNATUREN)
+  const [signaturenOffen, setSignaturenOffen] = useState(false)
+
+  const quickstepAusfuehren = (q: QuickStep) => {
+    if (fehlendeEmpfaenger(q)) return setEmpfaengerFrage(q)
+    const n = gewaehlteZusammenfassung
+    if (brauchtNachricht(q) && !n) return hinweis('Wählen Sie zuerst eine Nachricht aus.')
+    const mailbox = auswahl.mailbox
+    return versuche(async () => {
+      for (const a of ablauf(q)) {
+        if (a.art === 'neueMail') {
+          await verfassen(absenderFuer(), 'new', undefined, a.an)
+          continue
+        }
+        if (!n) continue
+        switch (a.art) {
+          case 'gelesen':
+            if (!n.isRead) {
+              aendere(n.id, (x) => ({ ...x, isRead: true }))
+              await quelle.alsGelesen(mailbox, n.id, true)
+            }
+            break
+          case 'kennzeichnen':
+            aendere(n.id, (x) => ({ ...x, flag: a.status }))
+            await quelle.kennzeichnen(mailbox, n.id, a.status)
+            break
+          case 'kategorie': {
+            const alt = n.categories ?? []
+            if (!alt.some((c) => c.toLowerCase() === a.name.toLowerCase())) await quelle.kategorisieren(mailbox, n.id, [...alt, a.name])
+            break
+          }
+          case 'antworten':
+            await verfassen(mailbox, 'reply', n.id)
+            break
+          case 'weiterleiten':
+            await verfassen(mailbox, 'forward', n.id, a.an)
+            break
+          case 'verschieben': {
+            const ziel = findeOrdner(a.ordner, ordnerListe)
+            if (!ziel) throw new Error(`Den Ordner «${a.ordner}» gibt es in ${mailbox} nicht.`)
+            await verschiebe(n.id, ziel.id, `QuickStep «${q.name}» ausgeführt.`)
+            break
+          }
+          case 'loeschen':
+            await loesche(n.id)
+            break
+        }
+      }
+      setStatus(`QuickStep «${q.name}» ausgeführt.`)
+      neuLaden()
+    })
+  }
+
+  // ── Hilfe ────────────────────────────────────────────────────
+  // Im Desktopprogramm gehen neue Fenster mit http(s) in den Browser des Systems.
+  const hilfe = () => void window.open(HILFE_ADRESSE, '_blank', 'noopener')
+  const feedback = () => void window.open(feedbackAdresse(__VERSION__, navigator.userAgent), '_blank', 'noopener')
 
   const mailReiter: Reiter[] = hauptReiter({
     hatAuswahl: !!ausgewaehlt,
@@ -714,7 +856,23 @@ export function App() {
     unterhaltungen,
     unterhaltungenUmschalten: () => setUnterhaltungen((u) => !u),
     tastenkombinationen: () => setTastenhilfe(true),
-    nichtImModell,
+    quicksteps,
+    quickstepAusfuehren: (id) => {
+      const q = quicksteps.find((x) => x.id === id)
+      if (q) void quickstepAusfuehren(q)
+    },
+    quickstepsVerwalten: (neu) => setQuickstepsOffen({ neu: !!neu }),
+    drucken: () => void drucken(),
+    liestVor,
+    vorlesen,
+    offline: offlineArbeiten,
+    offlineUmschalten,
+    ordnerBearbeitbar: !!aktuellerOrdner?.bearbeitbar,
+    neuerOrdner: () => setOrdnerAuftrag({ art: 'neu', mailbox: auswahl.mailbox, eltern: aktuellerOrdner ?? null }),
+    ordnerUmbenennen: () => aktuellerOrdner && setOrdnerAuftrag({ art: 'umbenennen', mailbox: auswahl.mailbox, ordner: aktuellerOrdner }),
+    ordnerLoeschen: () => aktuellerOrdner && setOrdnerAuftrag({ art: 'loeschen', mailbox: auswahl.mailbox, ordner: aktuellerOrdner }),
+    hilfe,
+    feedback,
   })
   const ordnerbereichUmschalten = () => setOrdnerbereichZu((z) => !z)
   const hilfeReiter = mailReiter.filter((r) => r.id === 'hilfe')
@@ -825,6 +983,7 @@ export function App() {
     if (strg && taste === 'Q' && ausgewaehlt) return e.preventDefault(), setzeGelesen(ausgewaehlt, true)
     if (strg && taste === 'U' && ausgewaehlt) return e.preventDefault(), setzeGelesen(ausgewaehlt, false)
     if (strg && taste === 'Z') return e.preventDefault(), machRueckgaengig()
+    if (strg && taste === 'P') return e.preventDefault(), void drucken()
     if (taste === 'Delete') return e.preventDefault(), loesche()
     if (taste === 'Backspace') return e.preventDefault(), archiviere()
     if (taste === 'Insert' && ausgewaehlt) {
@@ -984,6 +1143,7 @@ export function App() {
               onFavorit={favoritUmschalten}
               minimiert={ordnerbereichZu}
               onMinimieren={() => setOrdnerbereichZu((z) => !z)}
+              onOrdner={setOrdnerAuftrag}
             />
             <div className="liste-und-lesen">
               <Mailliste
@@ -1077,7 +1237,7 @@ export function App() {
         onLesebereich={setLesebereich}
         zoom={zoom}
         onZoom={setZoom}
-        offline={offline === null ? undefined : offline ? standText(offline, jetzt) : 'Offline'}
+        offline={offlineArbeiten ? 'Offline arbeiten' : offline === null ? undefined : offline ? standText(offline, jetzt) : 'Offline'}
         postausgang={ausgang.liste.length}
         onPostausgang={() => setPostausgangOffen(true)}
       />
@@ -1114,6 +1274,40 @@ export function App() {
                 }
               : undefined
           }
+          onDrucken={ausgewaehlt ? () => (setBackstage(false), void drucken()) : undefined}
+          onSignaturen={() => (setBackstage(false), setSignaturenOffen(true))}
+          onQuickSteps={() => (setBackstage(false), setQuickstepsOffen({ neu: false }))}
+        />
+      )}
+      {ordnerAuftrag && <OrdnerFenster auftrag={ordnerAuftrag} onAusfuehren={ordnerAusfuehren} onSchliessen={() => setOrdnerAuftrag(null)} />}
+      {quickstepsOffen && (
+        <QuickStepFenster
+          wert={quicksteps}
+          neu={quickstepsOffen.neu}
+          ordner={ordnerListe}
+          kategorien={kategorien.map((k) => k.name)}
+          onSpeichern={(l) => (setQuicksteps(l), setQuickstepsOffen(null))}
+          onSchliessen={() => setQuickstepsOffen(null)}
+        />
+      )}
+      {empfaengerFrage && (
+        <EmpfaengerFrage
+          quickstep={empfaengerFrage}
+          onSchliessen={() => setEmpfaengerFrage(null)}
+          onOk={(an) => {
+            const q = mitEmpfaengern(empfaengerFrage, an)
+            setQuicksteps((l) => l.map((x) => (x.id === q.id ? q : x)))
+            setEmpfaengerFrage(null)
+            void quickstepAusfuehren(q)
+          }}
+        />
+      )}
+      {signaturenOffen && (
+        <SignaturFenster
+          wert={signaturen}
+          postfaecher={postfaecher}
+          onSpeichern={(s) => (setSignaturen(s), setSignaturenOffen(false))}
+          onSchliessen={() => setSignaturenOffen(false)}
         />
       )}
       {postausgangOffen && (

@@ -42,6 +42,9 @@ import { namenPruefen, type Adressbucheintrag } from '../lib/personen.ts'
 import { istLokal, lokaleId, lokalerEntwurf } from '../lib/offline.ts'
 import { Offline } from '../data/cockpit.ts'
 import { postausgang } from '../data/postausgang.ts'
+import { useGemerkt } from '../lib/einstellungen.ts'
+import { istUnberuehrt, KEINE_SIGNATUREN, SIGNATUR_ATTRIBUT, signaturBlock, signaturFuer, type Signatur, type Signaturen } from '../lib/signaturen.ts'
+import { SignaturFenster } from './SignaturFenster.tsx'
 import { Adressbuch } from './Adressbuch.tsx'
 import { Adressfeld } from './Adressfeld.tsx'
 import { groesse } from '../lib/darstellung.ts'
@@ -129,6 +132,8 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
   const rahmen = useRef<HTMLIFrameElement>(null)
   const anRef = useRef<HTMLInputElement>(null)
   const [buch, setBuch] = useState<Adressbucheintrag[]>([])
+  const [signaturen, setSignaturen] = useGemerkt<Signaturen>('signaturen', KEINE_SIGNATUREN)
+  const [signaturenOffen, setSignaturenOffen] = useState(false)
   const [buchOffen, setBuchOffen] = useState(false)
   // Das Adressbuch des eigenen Postfachs — auch wenn aus einem geteilten gesendet wird.
   const eigenesPostfach = postfaecher.find((b) => b.eigenes)?.address
@@ -343,10 +348,53 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
   const tastenRef = useRef(tasten)
   tastenRef.current = tasten
 
+  /**
+   * Setzt die Signatur oben in den Text (über dem Zitat) oder tauscht die
+   * schon eingefügte aus; `null` entfernt sie. Wie Outlook beim Wechsel von
+   * «Von».
+   */
+  const setzeSignatur = (sig: Signatur | null, alsAenderung = true) => {
+    const d = dok()
+    if (!d?.body) return
+    const alt = d.body.querySelector(`:scope > [${SIGNATUR_ATTRIBUT}]`)
+    if (!sig) {
+      alt?.remove()
+    } else if (alt) {
+      alt.outerHTML = signaturBlock(sig)
+    } else {
+      const huelle = d.createElement('div')
+      huelle.innerHTML = signaturBlock(sig)
+      const block = huelle.firstElementChild!
+      const erstes = d.body.firstElementChild
+      // Eine leere erste Zeile bleibt zum Schreiben über der Signatur.
+      const leer = erstes && erstes.tagName === 'P' && !erstes.textContent?.trim() && !erstes.querySelector('img')
+      if (leer) erstes.after(block)
+      else {
+        const zeile = d.createElement('p')
+        zeile.innerHTML = '<br>'
+        d.body.prepend(zeile, block)
+      }
+    }
+    if (alsAenderung) aendern()
+  }
+
+  // «Von» gewechselt: die Standardsignatur des neuen Postfachs, falls schon eine drinsteht.
+  const ersteBox = useRef(mailbox)
+  useEffect(() => {
+    if (mailbox === ersteBox.current) return
+    ersteBox.current = mailbox
+    const d = dok()
+    if (d?.body?.querySelector(`:scope > [${SIGNATUR_ATTRIBUT}]`)) setzeSignatur(signaturFuer(signaturen, mailbox, entwurf.art))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mailbox])
+
   const beimLaden = () => {
     const d = dok()
     if (!d) return
     d.designMode = 'on'
+    // Nur in einen frischen Entwurf: Ein wieder geöffneter hat seine Signatur schon.
+    const sig = signaturFuer(signaturen, mailbox, entwurf.art)
+    if (sig && daten && istUnberuehrt(daten.html)) setzeSignatur(sig, false)
     d.addEventListener('input', aendern)
     d.addEventListener('keydown', (e) => tastenRef.current(e))
     // Bei Antworten steht die Schreibmarke oben im Text, bei Neuem im «An»-Feld — wie Outlook.
@@ -395,7 +443,14 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
           label: 'Einschliessen',
           befehle: [
             { id: 'datei', label: 'Datei anfügen', icon: <Attach24Regular />, groesse: 'gross', aktion: anfuegen },
-            { id: 'signatur', label: 'Signatur', icon: <Signature24Regular />, groesse: 'gross', aktion: nicht('Die Signatur') },
+            {
+              id: 'signatur', label: 'Signatur', icon: <Signature24Regular />, groesse: 'gross',
+              menu: [
+                ...signaturen.liste.map((x) => ({ label: x.name, aktion: () => setzeSignatur(x) })),
+                ...(signaturen.liste.length ? [{ label: 'Keine Signatur', aktion: () => setzeSignatur(null) }] : []),
+                { label: 'Signaturen…', aktion: () => setSignaturenOffen(true), trenner: signaturen.liste.length > 0 },
+              ],
+            },
           ],
         },
         {
@@ -416,7 +471,14 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
           label: 'Einschliessen',
           befehle: [
             { id: 'datei2', label: 'Datei anfügen', icon: <Attach24Regular />, groesse: 'gross', aktion: anfuegen },
-            { id: 'signatur2', label: 'Signatur', icon: <Signature24Regular />, groesse: 'gross', aktion: nicht('Die Signatur') },
+            {
+              id: 'signatur2', label: 'Signatur', icon: <Signature24Regular />, groesse: 'gross',
+              menu: [
+                ...signaturen.liste.map((x) => ({ label: x.name, aktion: () => setzeSignatur(x) })),
+                ...(signaturen.liste.length ? [{ label: 'Keine Signatur', aktion: () => setzeSignatur(null) }] : []),
+                { label: 'Signaturen…', aktion: () => setSignaturenOffen(true), trenner: signaturen.liste.length > 0 },
+              ],
+            },
           ],
         },
         {
@@ -548,6 +610,17 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
           </DialogBody>
         </DialogSurface>
       </Dialog>
+      {signaturenOffen && (
+        <SignaturFenster
+          wert={signaturen}
+          postfaecher={postfaecher}
+          onSpeichern={(neu) => {
+            setSignaturen(neu)
+            setSignaturenOffen(false)
+          }}
+          onSchliessen={() => setSignaturenOffen(false)}
+        />
+      )}
       {buchOffen && (
         <Adressbuch
           buch={buch}

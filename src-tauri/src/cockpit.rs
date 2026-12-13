@@ -73,22 +73,27 @@ pub async fn cockpit(zustand: State<'_, Zustand>, anfrage: Anfrage) -> Result<An
     let (u, token, konto) = ziel_mit_konto(&zustand, &anfrage.pfad)?;
     let methode = reqwest::Method::from_bytes(anfrage.methode.as_bytes()).map_err(|e| e.to_string())?;
     let lesen = methode == reqwest::Method::GET;
+    // Keine Verbindung (oder «Offline arbeiten»): Gelesenes kommt aus der
+    // Ablage, Schreiben geht nicht — die Oberfläche legt Mails dann in den
+    // Postausgang.
+    let aus_ablage = || {
+        if lesen {
+            if let Some((daten, zeit)) = zustand.ablage.abrufen(&konto, &anfrage.pfad) {
+                return Ok(Antwort { status: 200, daten, offline: Some(zeit) });
+            }
+        }
+        Err(OFFLINE.to_string())
+    };
+    if offline_gewollt(&zustand) {
+        return aus_ablage();
+    }
     let mut r = zustand.http.request(methode, u).bearer_auth(token);
     if let Some(rumpf) = &anfrage.rumpf {
         r = r.json(rumpf);
     }
     let antwort = match r.send().await {
         Ok(a) => a,
-        // Keine Verbindung: Gelesenes kommt aus der Ablage, Schreiben geht
-        // nicht — die Oberfläche legt Mails dann in den Postausgang.
-        Err(_) => {
-            if lesen {
-                if let Some((daten, zeit)) = zustand.ablage.abrufen(&konto, &anfrage.pfad) {
-                    return Ok(Antwort { status: 200, daten, offline: Some(zeit) });
-                }
-            }
-            return Err(OFFLINE.into());
-        }
+        Err(_) => return aus_ablage(),
     };
     let status = antwort.status();
     bei_401(&zustand, status);
@@ -134,12 +139,19 @@ pub fn postausgang_entfernen(zustand: State<'_, Zustand>, id: String) -> Result<
     Ok(())
 }
 
+fn offline_gewollt(zustand: &Zustand) -> bool {
+    zustand.offline_arbeiten.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn konto(zustand: &Zustand) -> Result<String, String> {
     Ok(zustand.sitzung.lock().unwrap().as_ref().ok_or("abgemeldet")?.email.clone())
 }
 
 async fn lade_anlage(zustand: &Zustand, mailbox: &str, nachricht: &str, anlage: &str) -> Result<Vec<u8>, String> {
     let pfad = format!("/api/mailbox-client/messages/{}/attachments/{}", kodiere(nachricht), kodiere(anlage));
+    if offline_gewollt(zustand) {
+        return Err(OFFLINE.into());
+    }
     let (mut u, token) = ziel(zustand, &pfad)?;
     u.query_pairs_mut().append_pair("mailbox", mailbox);
     let r = zustand.http.get(u).bearer_auth(token).send().await.map_err(|e| e.to_string())?;
@@ -264,6 +276,9 @@ pub async fn anlagen_anfuegen(
     mailbox: String,
     entwurf_id: String,
 ) -> Result<Vec<String>, String> {
+    if offline_gewollt(&zustand) {
+        return Err(OFFLINE.into());
+    }
     let (tx, rx) = oneshot::channel();
     app.dialog().file().pick_files(move |p| {
         let _ = tx.send(p);

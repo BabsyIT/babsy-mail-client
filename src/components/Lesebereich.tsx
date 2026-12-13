@@ -48,7 +48,7 @@ interface Props {
  * CSP (vor allem anderen im Kopf, damit sie für alles danach gilt) hält
  * fremde Bilder zurück, bis die Person sie freigibt.
  */
-function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number, bilderErlaubt: boolean): string {
+export function mailDokument(n: MessageDetail, dunkel: boolean, zoom: number, bilderErlaubt: boolean): string {
   // Durchsichtig statt fest: Sonst stünde der Text in «Dunkelgrau» in einem
   // schwarzen Kasten auf grauem Grund.
   const farben = dunkel ? 'background:transparent;color:#e8e8e8;' : 'background:transparent;color:#1f2323;'
