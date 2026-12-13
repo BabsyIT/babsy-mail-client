@@ -172,7 +172,7 @@ jobs:
           # tauri.release.conf.json schaltet die signierten Update-Dateien ein.
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
           # latest.json entsteht erst im letzten Schritt, wenn alle fertig sind.
-          includeUpdaterJson: false
+          uploadUpdaterJson: false
 
       - name: Bauen (macOS signiert)
         if: steps.apple.outputs.signieren == 'ja'
@@ -190,7 +190,7 @@ jobs:
         with:
           releaseId: ${{ needs.entwurf.outputs.release_id }}
           args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
-          includeUpdaterJson: false
+          uploadUpdaterJson: false
 
       # Tauri importiert das Zertifikat in einen eigenen, temporären
       # Schlüsselbund. Auf dem eigenen Mac mini darf der nach einem Abbruch
@@ -249,7 +249,7 @@ jobs:
         with:
           releaseId: ${{ needs.entwurf.outputs.release_id }}
           args: --config src-tauri/tauri.release.conf.json
-          includeUpdaterJson: false
+          uploadUpdaterJson: false
 
   veroeffentlichen:
     permissions:
