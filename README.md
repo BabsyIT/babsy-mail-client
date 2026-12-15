@@ -84,19 +84,52 @@ Ein Klick auf die Benachrichtigung öffnet die Mail nicht — das Benachrichtigu
 
 ## Updates
 
-Babsy Mail sucht 20 Sekunden nach dem Start und danach alle sechs Stunden ein neueres Release (`latest.json` im neuesten GitHub-Release) und fragt dann in einer Leiste: *Jetzt aktualisieren* oder *Später*. *Datei → Kontoinformationen → Updateoptionen* sucht sofort. Dafür muss das Repo öffentlich sein.
+Unter Windows und Linux sucht Babsy Mail 20 Sekunden nach dem Start und danach alle sechs Stunden ein neueres Release (`latest.json` im neuesten GitHub-Release) und fragt dann in einer Leiste: *Jetzt aktualisieren* oder *Später*. *Datei → Kontoinformationen → Updateoptionen* sucht sofort. Dafür muss das Repo öffentlich sein.
 
 Jedes Update ist mit dem Update-Schlüssel signiert; das Programm prüft die Signatur gegen den öffentlichen Schlüssel in `src-tauri/tauri.conf.json` und nimmt nichts anderes an. Der private Schlüssel liegt nur als GitHub-Secret `TAURI_SIGNING_PRIVATE_KEY` (mit `…_PASSWORD`) — es gibt keine Kopie. Geht er verloren: neuen erzeugen (`npx tauri signer generate`), öffentlichen Schlüssel ersetzen, und alle Installationen einmal von Hand neu installieren.
 
 Unter Linux aktualisieren sich AppImage, deb und rpm selbst; deb und rpm fragen dabei nach dem Administratorpasswort.
 
+Auf dem Mac aktualisiert der App Store. Das Update-Plugin ist dort gar nicht eingebaut, weil Apple im App Store keinen eigenen Update-Weg zulässt. Mac-Installationen aus GitHub-Releases bis 0.7.x bekommen keine Updates mehr; sie werden einmal durch die Fassung aus dem App Store ersetzt.
+
 ## Signieren
 
 | System | Stand |
 |---|---|
-| **macOS** | Vorbereitet. Sobald diese Secrets gesetzt sind, signiert und beglaubigt `release.yml` (Zertifikat «Developer ID Application», nicht App Store): `APPLE_CERTIFICATE` (.p12 als Base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (z. B. `Developer ID Application: Name (TEAMID)`), `APPLE_ID`, `APPLE_PASSWORD` (App-spezifisches Passwort), `APPLE_TEAM_ID`. Ohne sie bleibt macOS unsigniert. |
+| **macOS** | Nur über den **Mac App Store**, nicht gelistet (Entscheid 15.12.2026), mit dem Apple-Konto von Apptive. Siehe «Mac App Store» unten. |
 | **Windows** | Vorerst unsigniert — SmartScreen warnt beim ersten Start. Mögliche Wege später: Azure Artifact Signing oder ein OV-Zertifikat mit Cloud-Schlüssel (z. B. SSL.com eSigner). |
 | **Linux** | Keine Signatur üblich; die Updates sind über den Update-Schlüssel geschützt. |
+
+## Mac App Store
+
+Babsy Mail läuft auf dem Mac in der Sandbox des App Store. Die Rechte stehen in `src-tauri/macos/AppStore.entitlements.vorlage`: Netz als Client, ein lokaler Port für «Im Browser anmelden», Dateien nur über den Dateidialog, Drucken. Der Job `mac-app-store` in `release.yml` signiert, baut ein `.pkg` und lädt es zu App Store Connect hoch. Ins GitHub-Release kommt keine Mac-Datei.
+
+**Einmal einrichten** (bei Apple, Team Apptive):
+
+1. **Zertifikate** am Mac in Xcode: *Einstellungen → Accounts → Team Apptive → Manage Certificates → +*. Einmal **Apple Distribution** anlegen, einmal **Mac Installer Distribution**. Danach beide in der Schlüsselbundverwaltung unter *Meine Zertifikate* je als `.p12` mit Passwort exportieren.
+2. **App-ID** auf developer.apple.com unter *Identifiers → +*: Typ *App IDs* → *App*, Bundle ID **explizit** `ch.babsy.mail`, keine Zusatzfunktionen.
+3. **Profil** unter *Profiles → +*: **Mac App Store Connect**, App-ID `ch.babsy.mail`, das Apple-Distribution-Zertifikat. Die `.provisionprofile`-Datei herunterladen.
+4. **App anlegen** in App Store Connect: *Apps → + → Neue App*, Plattform macOS, Name «Babsy Mail», Bundle-ID `ch.babsy.mail`, SKU z. B. `babsy-mail`.
+5. **Nicht gelistet** beantragen: developer.apple.com/contact/request/unlisted-app. Erst nach der Zusage einreichen.
+6. **Secrets** setzen, siehe unten.
+7. **Prüf-Konto:** ein Babsy-Konto nur für Apple, mit einem Test-Postfach ohne echte Daten. Die Zugangsdaten kommen in App Store Connect unter *App-Review-Informationen*. Apple muss sich ohne Authenticator-App anmelden können.
+
+**Secrets** (Repo → Settings → Secrets and variables → Actions):
+
+| Secret | Inhalt |
+|---|---|
+| `APPLE_DIST_CERTIFICATE` | `.p12` von «Apple Distribution», als Base64 |
+| `APPLE_DIST_CERTIFICATE_PASSWORD` | Passwort dieser `.p12` |
+| `APPLE_INSTALLER_CERTIFICATE` | `.p12` von «Mac Installer Distribution», als Base64 |
+| `APPLE_INSTALLER_CERTIFICATE_PASSWORD` | Passwort dieser `.p12` |
+| `APPLE_PROVISIONING_PROFILE` | `.provisionprofile` als Base64 |
+| `APPLE_TEAM_ID` | Team-ID von Apptive (10 Zeichen) |
+| `APPLE_ID`, `APPLE_PASSWORD` | Apple-ID und App-spezifisches Passwort (appleid.apple.com) zum Hochladen |
+| `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY` | statt Apple-ID, sobald der Account Holder den API-Zugang freigeschaltet hat: Schlüssel-ID, Issuer-ID, Inhalt der `AuthKey_….p8` |
+
+Base64 am Mac: `base64 -i Datei.p12 | gh secret set APPLE_DIST_CERTIFICATE -R BabsyIT/babsy-mail-client`. Fehlt `APPLE_DIST_CERTIFICATE`, überspringt der Job die Mac-Fassung, und das Release für Windows und Linux läuft trotzdem.
+
+Nach jedem Release erscheint der Build in App Store Connect unter *TestFlight* bzw. bei der Version. Dort zur Prüfung einreichen.
 
 ## Anmeldung
 
@@ -127,13 +160,13 @@ npx tauri build      # Installer für das eigene System
 
 ## Herunterladen und Releases
 
-Die Installer für Windows, macOS, Linux und Linux ARM64 stehen unter [Releases](https://github.com/BabsyIT/babsy-mail-client/releases). Jeder Stand auf `main` wird ein Release `vX.Y.Z` (`.github/workflows/release.yml`).
+Die Installer für Windows, Linux und Linux ARM64 stehen unter [Releases](https://github.com/BabsyIT/babsy-mail-client/releases). Jeder Stand auf `main` wird ein Release `vX.Y.Z` (`.github/workflows/release.yml`).
 
 Die Versionsnummer steht in `src-tauri/tauri.conf.json`, `package.json` und `src-tauri/Cargo.toml` — alle drei gleich, das prüft `node scripts/version.mjs`. **Vor dem Überführen nach `main` die Version erhöhen**; eine schon veröffentlichte Nummer wird nicht überschrieben, der Lauf bricht dann ab.
 
 PRs und Pushes auf `dev` bauen die Installer ebenfalls (`.github/workflows/build.yml`); dort hängen sie nur als Artefakte am Lauf.
 
-**Eigene Läufer:** Mit der Repo-Variable `EIGENE_LAEUFER=ja` baut macOS auf dem Babsy-Mac-mini (`self-hosted, macOS, mac-mini`) und Linux ARM64 auf den eigenen ARM-Läufern (`self-hosted, Linux, ARM64`). Ohne die Variable baut macOS bei GitHub, und Linux ARM64 fällt weg — erst setzen, wenn das Repo in der Läufergruppe der Organisation freigegeben ist, sonst warten die Jobs endlos. Für Pull Requests (auch aus dem eigenen Repo) laufen die Workflows nur bei GitHub, nie auf eigenen Läufern — eigene Läufer bauen nur bei Pushes auf `dev`/`main` und beim Start von Hand. Weil ein PR seine eigene Fassung der Workflow-Datei mitbringt, hängt der Schutz vor fremdem Code an den Repo-Einstellungen: Freigabe für Läufe von Personen ausserhalb der Organisation, die Läufergruppe nur für ausgewählte Workflows auf `dev`/`main`, Läufer nur für einen Job (ephemer). Auf dem ARM-Läufer müssen `libwebkit2gtk-4.1-dev librsvg2-dev patchelf libdbus-1-dev` installiert sein (oder `sudo` ohne Passwort erlaubt).
+**Eigene Läufer:** Mit der Repo-Variable `EIGENE_LAEUFER=ja` baut die App-Store-Fassung für macOS auf dem Babsy-Mac-mini (`self-hosted, macOS, mac-mini`) und Linux ARM64 auf den eigenen ARM-Läufern (`self-hosted, Linux, ARM64`). Ohne die Variable baut macOS bei GitHub, und Linux ARM64 fällt weg — erst setzen, wenn das Repo in der Läufergruppe der Organisation freigegeben ist, sonst warten die Jobs endlos. Für Pull Requests (auch aus dem eigenen Repo) laufen die Workflows nur bei GitHub, nie auf eigenen Läufern — eigene Läufer bauen nur bei Pushes auf `dev`/`main` und beim Start von Hand. Weil ein PR seine eigene Fassung der Workflow-Datei mitbringt, hängt der Schutz vor fremdem Code an den Repo-Einstellungen: Freigabe für Läufe von Personen ausserhalb der Organisation, die Läufergruppe nur für ausgewählte Workflows auf `dev`/`main`, Läufer nur für einen Job (ephemer). Auf dem ARM-Läufer müssen `libwebkit2gtk-4.1-dev librsvg2-dev patchelf libdbus-1-dev` installiert sein (oder `sudo` ohne Passwort erlaubt).
 
 ## Aufbau
 

@@ -55,6 +55,7 @@ import { istMac, useGemerkt, useKategorien, useSchema } from './lib/einstellunge
 import { alleKategorien, FILTERNAMEN, kategorieUmschalten, type Kategorie, type MailFilter } from './lib/mailansicht.ts'
 import { presetFuer, regelAusNachricht, type PostfachKategorie, type RegelEingabe } from './lib/postfachEinstellungen.ts'
 import { aufAenderung, oeffneFenster } from './lib/fenster.ts'
+import { selbstUpdate } from './lib/system.ts'
 import { verfassenImFenster } from './Nebenfenster.tsx'
 import type { Farbschema } from './theme.ts'
 
@@ -81,6 +82,11 @@ export function App() {
   // Im Desktopprogramm kommen die Daten aus dem Cockpit, im Browser aus den
   // Beispielen. `undefined` heisst: Wir wissen noch nicht, ob eine Sitzung da ist.
   const desktop = inTauri()
+  /** Windows/Linux: eigene Updates. Mac: App Store (siehe selbstUpdate). */
+  const [selbstUpd, setSelbstUpd] = useState(true)
+  useEffect(() => {
+    if (desktop) void selbstUpdate().then(setSelbstUpd)
+  }, [desktop])
   const [angemeldet, setAngemeldet] = useState<SitzungInfo | null | undefined>(desktop ? undefined : null)
   const [abgelaufen, setAbgelaufen] = useState<string | undefined>()
   /** `null`: das Cockpit antwortet. Sonst Stand der gezeigten Daten (`''` ohne). */
@@ -1261,8 +1267,9 @@ export function App() {
           hinweiseOhneInhalt={hinweiseOhneInhalt}
           onHinweiseOhneInhalt={setHinweiseOhneInhalt}
           version={__VERSION__}
+          updatesUeberAppStore={desktop && !selbstUpd}
           onUpdatesSuchen={
-            desktop
+            desktop && selbstUpd
               ? async () => {
                   try {
                     const u = await update.suchen(true)

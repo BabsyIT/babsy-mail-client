@@ -32,6 +32,7 @@
     "targets": "all",
     "category": "Productivity",
     "shortDescription": "E-Mail für die Postfächer des Babsy Management Cockpits",
+    "longDescription": "Babsy Mail zeigt das eigene und die geteilten Postfächer aus dem Babsy Management Cockpit: E-Mail, Kalender, Kontakte und Aufgaben, mit Offline-Lesen und automatischen Updates. Anmeldung mit dem Babsy-Konto.",
     "copyright": "Verein Babsy, AGPL-3.0",
     "icon": [
       "icons/32x32.png",
@@ -39,7 +40,12 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "section": "mail"
+      }
+    }
   },
   "plugins": {
     "updater": {

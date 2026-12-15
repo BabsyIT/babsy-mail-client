@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Alles, was das Programm schreibt (Anlagen), bekommt die Markierung
+       «aus dem Internet» auch ohne den xattr-Aufruf in cockpit.rs: In der
+       Sandbox des App Store setzt macOS sie damit selbst. -->
+  <key>LSFileQuarantineEnabled</key>
+  <true/>
+  <!-- Exportkontrolle: nur übliche Verschlüsselung (HTTPS, Schutz der
+       eigenen Ablage auf dem Gerät). Spart die Frage bei jedem Hochladen.
+       Muss Stefan beim ersten Einreichen in App Store Connect bestätigen. -->
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+</dict>
+</plist>
