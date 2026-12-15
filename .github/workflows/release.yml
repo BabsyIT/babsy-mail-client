@@ -16,8 +16,9 @@ name: Release
 # - Updates: immer, mit TAURI_SIGNING_PRIVATE_KEY(_PASSWORD). Das Programm
 #   nimmt nur Updates an, die zum öffentlichen Schlüssel in tauri.conf.json
 #   passen.
-# - macOS (Developer ID + Beglaubigung): sobald die APPLE_*-Secrets gesetzt
-#   sind, sonst unsigniert. Siehe README, «Signieren».
+# - macOS (Developer ID + Beglaubigung, per App-Store-Connect-API-Schlüssel
+#   oder sonst Apple-ID): sobald die APPLE_*-Secrets gesetzt sind, sonst
+#   unsigniert. Siehe README, «Signieren».
 # - Windows: vorerst unsigniert (Entscheid 11.12.2026).
 #
 # Eigene Läufer: wie in build.yml über die Repo-Variable EIGENE_LAEUFER=ja,
@@ -174,8 +175,52 @@ jobs:
           # latest.json entsteht erst im letzten Schritt, wenn alle fertig sind.
           uploadUpdaterJson: false
 
-      - name: Bauen (macOS signiert)
+      # Beglaubigung: bevorzugt mit einem App-Store-Connect-API-Schlüssel
+      # (Entscheid Stefan 15.12.2026). Er hängt an keiner Person und keiner
+      # Zwei-Faktor-Abfrage. Den API-Zugang muss beim Apple-Konto aber erst
+      # der Account Holder freischalten; bis dahin geht es mit Apple-ID und
+      # App-Passwort. Tauri nimmt den API-Weg, sobald APPLE_API_* gesetzt
+      # sind, auch leer. Deshalb zwei Schritte statt eines mit leeren Werten.
+      # Den .p8 will Tauri als Datei; sie liegt nur in RUNNER_TEMP, nur für
+      # den Eigentümer lesbar, und der Aufräumschritt löscht sie.
+      - name: Apple-API-Schlüssel ablegen
+        id: apikey
         if: steps.apple.outputs.signieren == 'ja'
+        env:
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APPLE_API_PRIVATE_KEY" ]; then
+            echo "Kein API-Schlüssel: Beglaubigung mit Apple-ID und App-Passwort."
+            echo "weg=appleid" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/apple-api"
+          mkdir -p "$dir"
+          chmod 700 "$dir"
+          ( umask 077; printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$dir/AuthKey.p8" )
+          echo "pfad=$dir/AuthKey.p8" >> "$GITHUB_OUTPUT"
+          echo "weg=api" >> "$GITHUB_OUTPUT"
+
+      - name: Bauen (macOS signiert, API-Schlüssel)
+        if: steps.apple.outputs.signieren == 'ja' && steps.apikey.outputs.weg == 'api'
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_PATH: ${{ steps.apikey.outputs.pfad }}
+        with:
+          releaseId: ${{ needs.entwurf.outputs.release_id }}
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          uploadUpdaterJson: false
+
+      - name: Bauen (macOS signiert, Apple-ID)
+        if: steps.apple.outputs.signieren == 'ja' && steps.apikey.outputs.weg == 'appleid'
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -194,8 +239,9 @@ jobs:
 
       # Tauri importiert das Zertifikat in einen eigenen, temporären
       # Schlüsselbund. Auf dem eigenen Mac mini darf der nach einem Abbruch
-      # nicht liegen bleiben (samt Zertifikat und im Suchpfad des Läufers).
-      - name: Temporären Schlüsselbund aufräumen
+      # nicht liegen bleiben (samt Zertifikat und im Suchpfad des Läufers),
+      # ebenso wenig der API-Schlüssel.
+      - name: Temporären Schlüsselbund und API-Schlüssel aufräumen
         if: always() && matrix.name == 'macos' && steps.apple.outputs.signieren == 'ja'
         run: |
           security list-keychains -d user | tr -d '"' | sed 's/^[[:space:]]*//' | grep -i 'tauri' | while IFS= read -r k; do
@@ -203,6 +249,7 @@ jobs:
             security delete-keychain "$k" || true
           done
           rm -f "$HOME"/Library/Keychains/tauri-build.keychain* 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/apple-api"
 
   bauen-arm:
     permissions:

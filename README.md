@@ -94,7 +94,7 @@ Unter Linux aktualisieren sich AppImage, deb und rpm selbst; deb und rpm fragen 
 
 | System | Stand |
 |---|---|
-| **macOS** | Vorbereitet. Sobald diese Secrets gesetzt sind, signiert und beglaubigt `release.yml` (Zertifikat «Developer ID Application», nicht App Store): `APPLE_CERTIFICATE` (.p12 als Base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (z. B. `Developer ID Application: Name (TEAMID)`), `APPLE_ID`, `APPLE_PASSWORD` (App-spezifisches Passwort), `APPLE_TEAM_ID`. Ohne sie bleibt macOS unsigniert. |
+| **macOS** | Vorbereitet, signiert wird über das Apple-Entwicklerkonto von Apptive (Entscheid 15.12.2026). Sobald diese Secrets gesetzt sind, signiert und beglaubigt `release.yml` (Zertifikat «Developer ID Application», nicht App Store): `APPLE_CERTIFICATE` (.p12 als Base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (z. B. `Developer ID Application: Name (TEAMID)`). Für die Beglaubigung bevorzugt ein App-Store-Connect-API-Schlüssel (Rolle «Developer»; den API-Zugang schaltet einmalig der Account Holder frei): `APPLE_API_KEY` (Schlüssel-ID), `APPLE_API_ISSUER` (Issuer-ID), `APPLE_API_PRIVATE_KEY` (Inhalt der `AuthKey_….p8`). Ohne diese drei geht es mit `APPLE_ID`, `APPLE_PASSWORD` (App-spezifisches Passwort) und `APPLE_TEAM_ID`. Ohne `APPLE_CERTIFICATE` bleibt macOS unsigniert. |
 | **Windows** | Vorerst unsigniert — SmartScreen warnt beim ersten Start. Mögliche Wege später: Azure Artifact Signing oder ein OV-Zertifikat mit Cloud-Schlüssel (z. B. SSL.com eSigner). |
 | **Linux** | Keine Signatur üblich; die Updates sind über den Update-Schlüssel geschützt. |
 
