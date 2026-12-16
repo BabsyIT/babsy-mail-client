@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'daten/sitzung.dart';
 import 'oberflaeche/anmelden.dart';
-import 'oberflaeche/posteingang.dart';
+import 'oberflaeche/hauptseite.dart';
 
 /// Babsy-Farben (`BabsyIT/design/css/babsy.css`). Text auf Mint immer auf
 /// Mint-600, sonst reicht der Kontrast nicht.
@@ -57,7 +57,7 @@ class BabsyMail extends StatelessWidget {
   }
 }
 
-/// Angemeldet → Posteingang, sonst Anmeldung.
+/// Angemeldet → Hauptseite (E-Mail, Kalender), sonst Anmeldung.
 class Start extends ConsumerWidget {
   const Start({super.key});
 
@@ -65,7 +65,7 @@ class Start extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(sitzungProvider);
     return switch (s) {
-      AsyncData(value: final sitzung?) => PosteingangSeite(key: ValueKey(sitzung.email)),
+      AsyncData(value: final sitzung?) => Hauptseite(key: ValueKey(sitzung.email)),
       AsyncData() || AsyncError() => const AnmeldeSeite(),
       _ => const Scaffold(body: Center(child: CircularProgressIndicator())),
     };

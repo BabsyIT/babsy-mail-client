@@ -22,8 +22,22 @@ App-ID: `ch.babsy.mail.mobil` (Android und iOS). Android ab 8.0 (minSdk 26).
   Vorschlägen aus dem Adressbuch. Geschlossen wird mit «Entwurf speichern»
   oder «Verwerfen».
 
-Noch nicht: Push-Benachrichtigungen, Offline-Ablage, Kalender, signierte
-Builds für die Stores.
+## Kalender
+
+- Unten wechselt eine Leiste zwischen E-Mail und Kalender.
+- Oben die Woche (wischen wechselt die Woche), darunter die Termine als
+  Agenda oder als Tagesraster mit überlappenden Terminen nebeneinander.
+- Postfach und sichtbare Kalender wählbar (auch geteilte Postfächer).
+- Termin öffnen: Zeit, Ort, Online-Besprechung beitreten, Teilnehmende mit
+  Antwort, Text (als reiner Text, Links antippbar). Einladungen zusagen,
+  mit Vorbehalt oder ablehnen, mit oder ohne Antwort.
+- Neuer Termin, bearbeiten (Vorkommen einer Serie einzeln), löschen bzw.
+  als Organisator absagen (einzeln oder die ganze Serie).
+- Zeiten sind Schweizer Wandzeit wie im Cockpit, nie UTC.
+
+Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Kontakte,
+Aufgaben, Push-Benachrichtigungen, Offline-Ablage, signierte Builds für die
+Stores.
 
 ## Sicherheit
 
