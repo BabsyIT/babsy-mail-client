@@ -7,22 +7,11 @@ class AppZeichen extends StatelessWidget {
   const AppZeichen({super.key, this.groesse = 56});
   final double groesse;
 
+  // Dasselbe Logo wie das Desktopprogramm (assets/icon.svg im Hauptordner).
+  // Das Bild hat rundum 1/16 Rand, darum etwas grösser zeichnen.
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: groesse,
-      height: groesse,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF009FAD), Color(0xFF00808B)],
-        ),
-        borderRadius: BorderRadius.circular(groesse * 0.22),
-      ),
-      child: Icon(Icons.mail_outline_rounded, color: Colors.white, size: groesse * 0.58),
-    );
-  }
+  Widget build(BuildContext context) =>
+      Image.asset('assets/symbol/logo.png', width: groesse * 8 / 7, height: groesse * 8 / 7, semanticLabel: 'Babsy Mail');
 }
 
 /// Rundes Bild mit Anfangsbuchstaben, Farbe fest je Name oder Adresse.
