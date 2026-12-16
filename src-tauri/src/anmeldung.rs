@@ -41,12 +41,14 @@ use tokio::sync::oneshot;
 /// — darum lehnte Entra jede Rückleitung mit AADSTS50011 ab.
 const MANDANT: &str = "81b6f446-f5a3-4811-98ea-1ab01e6adcfa";
 const CLIENT_ID: &str = "8701ce18-87e2-4ace-914d-971f3c9d5539";
-/// Derselbe Satz wie die Web-Anmeldung des Cockpits (`ANMELDE_BEREICHE` in
-/// `api/src/lib/services/erstanmeldung.ts`): Das Cockpit löst den Code mit
-/// genau diesen Rechten ein und braucht sie später für Postfächer und Kalender.
+/// Genau `ANMELDE_BEREICHE` aus `api/src/lib/services/erstanmeldung.ts` im
+/// Cockpit: Das Cockpit löst den Code mit diesem Satz ein. Fehlt hier ein
+/// Recht, das das Cockpit verlangt (seit Cockpit #553 Kontakte und To Do),
+/// lehnt Entra das Einlösen mit AADSTS65001 ab.
 const BEREICHE: &str = "openid email profile User.Read Calendars.ReadWrite Group.ReadWrite.All \
 Mail.ReadWrite.Shared Mail.Send.Shared ChatMessage.Send \
-Files.Read.All Sites.Read.All Mail.Read Chat.Read ChannelMessage.Read.All offline_access";
+Files.Read.All Sites.Read.All Mail.Read Chat.Read ChannelMessage.Read.All \
+Contacts.ReadWrite Tasks.ReadWrite offline_access";
 const NATIVECLIENT: &str = "https://login.microsoftonline.com/common/oauth2/nativeclient";
 /// Wer nach zehn Minuten nicht angemeldet ist, hat den Dialog vergessen.
 const FRIST: Duration = Duration::from_secs(600);
@@ -346,6 +348,9 @@ mod tests {
         assert_eq!(w["state"], "zustand");
         assert!(w["scope"].contains("offline_access"));
         assert!(w["scope"].contains("Mail.ReadWrite.Shared"));
+        // Wie ANMELDE_BEREICHE im Cockpit, sonst AADSTS65001 beim Einlösen.
+        assert!(w["scope"].contains("Contacts.ReadWrite"));
+        assert!(w["scope"].contains("Tasks.ReadWrite"));
         assert!(!w["scope"].contains("  "), "Zeilenumbruch im Rechtesatz");
         assert_eq!(w["client_id"], "8701ce18-87e2-4ace-914d-971f3c9d5539");
     }
