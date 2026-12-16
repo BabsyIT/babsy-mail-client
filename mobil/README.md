@@ -1,0 +1,54 @@
+# Babsy Mail für Android und iOS
+
+Die Telefon-App zum Babsy Mail Client. Bedienung nach dem Vorbild der
+mobilen Mail-Apps (Liste mit Wischgesten, Ordner in der Seitenleiste,
+Verfassen als eigene Seite), Farben und Schrift wie im Desktopprogramm.
+Die Daten kommen aus demselben Cockpit (`cockpit.babsy.ch`,
+`/api/mailbox-client`), das Cockpit braucht keine Änderung.
+
+App-ID: `ch.babsy.mail.mobil` (Android und iOS). Android ab 8.0 (minSdk 26).
+
+## Etappe 1 (dieser Stand)
+
+- Anmelden mit dem Babsy-Konto (Entra, PKCE, gleiche App-Registrierung
+  wie das Desktopprogramm), Abmelden beendet die Sitzung im Cockpit.
+- Posteingang und alle Ordner aller Postfächer, Filter (ungelesen,
+  gekennzeichnet, mit Anlagen), Suche, Nachladen beim Scrollen.
+- Wischen: rechts gelesen/ungelesen, links archivieren (oder löschen,
+  wenn das Postfach keinen Archivordner hat), mit «Rückgängig».
+- Lesen mit Bildersperre, Anlagen öffnen (Ausführbares nie), kennzeichnen,
+  verschieben, löschen.
+- Neue E-Mail, Antworten, Allen antworten, Weiterleiten, mit Anlagen und
+  Vorschlägen aus dem Adressbuch. Geschlossen wird mit «Entwurf speichern»
+  oder «Verwerfen».
+
+Noch nicht: Push-Benachrichtigungen, Offline-Ablage, Kalender, signierte
+Builds für die Stores.
+
+## Sicherheit
+
+- Das Sitzungstoken liegt nur im sicheren Speicher des Telefons
+  (Android Keystore, iOS Keychain «nur dieses Gerät»).
+- Die App spricht nur mit `cockpit.babsy.ch`: zum An- und Abmelden mit
+  `/api/mobile/code` und `/api/mobile/logout`, sonst nur mit
+  `/api/mailbox-client/…` (`erlaubterPfad` in `lib/daten/cockpit.dart`).
+- Mailtexte laufen in einer WebView **ohne JavaScript**, mit derselben CSP
+  wie im Desktop (`mailCsp`); Bilder aus dem Netz erst nach «Laden». Links
+  öffnen im Browser, `mailto:` im eigenen Verfassen, alles andere wird
+  nicht geladen.
+
+## Entwickeln
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+flutter run                 # Telefon oder Emulator
+flutter build apk --debug   # APK zum Ausprobieren
+```
+
+Die CI (`.github/workflows/mobil.yml`) prüft, baut eine Debug-APK (als
+Artefakt am Lauf) und baut iOS ohne Signatur.
+
+Material kommt aus dem Paket `material_ui`, Cupertino aus `cupertino_ui`
+(die alten `flutter/material.dart`-Importe sind seit Flutter 3.47 veraltet).

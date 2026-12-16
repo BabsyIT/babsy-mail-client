@@ -61,6 +61,15 @@ Guidelines. Daten kommen aus dem Management Cockpit
   Schlüssel in `tauri.conf.json` nie ändern, ohne dass Stefan es will — sonst
   nehmen installierte Programme keine Updates mehr an.
 
+## Telefon-App (`mobil/`)
+
+Flutter-App für Android und iOS (`ch.babsy.mail.mobil`), Bedienung nach
+dem Vorbild der mobilen Mail-Apps, sonst dieselben Regeln wie oben:
+Mailtexte in einer WebView ohne JavaScript mit `mailCsp`, Ausführbares nie
+öffnen, nur `cockpit.babsy.ch`, Token nur im sicheren Speicher. Material
+aus `material_ui`, nicht aus `flutter/material.dart`. Vor jedem Commit dort:
+`flutter analyze` und `flutter test`. Android minSdk 26 nicht anheben.
+
 ## Befehle
 
 ```bash
