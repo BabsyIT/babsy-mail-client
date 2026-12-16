@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../konfig.dart';
 import 'fehler.dart';
 import 'kalender_modelle.dart';
+import 'personen_modelle.dart';
 import 'modelle.dart';
 import 'sitzung.dart';
 
@@ -248,6 +249,45 @@ class Cockpit {
         'POST',
         '/calendar/events/${_k(id)}/respond',
         rumpf: {'mailbox': postfach, 'antwort': a.wert, 'kommentar': kommentar, 'senden': senden},
+      );
+
+  // ── Kontakte und Verzeichnis (wie `CockpitPersonen` im Desktop) ────────
+
+  Future<List<Kontaktordner>> kontaktordner(String postfach) async {
+    final l = await _anfrage<List<dynamic>>('GET', '/contact-folders', abfrage: {'mailbox': postfach});
+    return l.whereType<Map<String, dynamic>>().map(Kontaktordner.fromJson).toList();
+  }
+
+  /// [ordnerId] leer = Standardordner «Kontakte».
+  Future<List<Kontakt>> kontakte(String postfach, String ordnerId) async {
+    final l = await _anfrage<List<dynamic>>('GET', '/contacts', abfrage: {'mailbox': postfach, 'folderId': ordnerId});
+    return l.whereType<Map<String, dynamic>>().map(Kontakt.fromJson).toList();
+  }
+
+  Future<Kontakt> kontaktAnlegen(String postfach, String ordnerId, Kontakt k) async => Kontakt.fromJson(
+    await _anfrage<Map<String, dynamic>>(
+      'POST',
+      '/contacts',
+      rumpf: {'mailbox': postfach, 'folderId': ordnerId, 'kontakt': k.toEingabe()},
+    ),
+  );
+
+  Future<Kontakt> kontaktAendern(String postfach, String id, Kontakt k) async => Kontakt.fromJson(
+    await _anfrage<Map<String, dynamic>>('PATCH', '/contacts/${_k(id)}', rumpf: {'mailbox': postfach, 'kontakt': k.toEingabe()}),
+  );
+
+  Future<void> kontaktLoeschen(String postfach, String id) =>
+      _anfrage<dynamic>('DELETE', '/contacts/${_k(id)}', abfrage: {'mailbox': postfach});
+
+  /// Babsy-Verzeichnis seitenweise; [suche] Wort für Wort über Name,
+  /// Adresse, Funktion und Abteilung.
+  Future<Verzeichnisseite> verzeichnis({String suche = '', Verzeichnisart? art, String? weiter, int seite = 100}) async =>
+      Verzeichnisseite.fromJson(
+        await _anfrage<Map<String, dynamic>>(
+          'GET',
+          '/directory',
+          abfrage: {'limit': seite, 'cursor': weiter, 'q': suche.trim(), 'art': art?.wert},
+        ),
       );
 }
 
