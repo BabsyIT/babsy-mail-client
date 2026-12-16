@@ -12,10 +12,12 @@ class Konfig {
   static const clientId = '8701ce18-87e2-4ace-914d-971f3c9d5539';
   static const nativeclient = 'https://login.microsoftonline.com/common/oauth2/nativeclient';
 
-  /// Derselbe Satz wie die Web-Anmeldung des Cockpits (`ANMELDE_BEREICHE`):
-  /// Das Cockpit löst den Code mit genau diesen Rechten ein und braucht sie
-  /// später für Postfächer und Kalender.
+  /// Genau `ANMELDE_BEREICHE` aus `api/src/lib/services/erstanmeldung.ts`
+  /// im Cockpit: Das Cockpit löst den Code mit diesem Satz ein. Fehlt hier
+  /// ein Recht, das das Cockpit verlangt, lehnt Entra das Einlösen mit
+  /// AADSTS65001 ab. Ändert das Cockpit den Satz, muss er hier mit.
   static const bereiche = 'openid email profile User.Read Calendars.ReadWrite Group.ReadWrite.All '
       'Mail.ReadWrite.Shared Mail.Send.Shared ChatMessage.Send '
-      'Files.Read.All Sites.Read.All Mail.Read Chat.Read ChannelMessage.Read.All offline_access';
+      'Files.Read.All Sites.Read.All Mail.Read Chat.Read ChannelMessage.Read.All '
+      'Contacts.ReadWrite Tasks.ReadWrite offline_access';
 }

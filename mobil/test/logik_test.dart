@@ -24,6 +24,12 @@ void main() {
       expect(u.queryParameters['code_challenge_method'], 'S256');
       expect(u.queryParameters['code_challenge'], 'abc');
       expect(u.queryParameters['state'], 'xyz');
+      // Wie ANMELDE_BEREICHE im Cockpit, sonst AADSTS65001 beim Einlösen.
+      final bereiche = u.queryParameters['scope']!.split(' ');
+      for (final b in ['Contacts.ReadWrite', 'Tasks.ReadWrite', 'Mail.ReadWrite.Shared', 'offline_access']) {
+        expect(bereiche, contains(b));
+      }
+      expect(bereiche, isNot(contains('')));
     });
     test('Rückleitung wird erkannt', () {
       expect(istRueckleitung(Uri.parse('https://login.microsoftonline.com/common/oauth2/nativeclient?code=1')), isTrue);
