@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'aufgaben.dart';
 import 'kalender.dart';
 import 'kontakte.dart';
 import 'posteingang.dart';
@@ -16,7 +17,7 @@ class Hauptseite extends StatefulWidget {
 class _HauptseiteState extends State<Hauptseite> {
   int _bereich = 0;
 
-  /// Kalender und Kontakte laden erst, wenn sie zum ersten Mal geöffnet werden.
+  /// Kalender, Kontakte und Aufgaben laden erst, wenn sie zum ersten Mal geöffnet werden.
   final _geoeffnet = <int>{0};
 
   @override
@@ -28,6 +29,7 @@ class _HauptseiteState extends State<Hauptseite> {
           const PosteingangSeite(),
           if (_geoeffnet.contains(1)) const KalenderSeite() else const SizedBox(),
           if (_geoeffnet.contains(2)) const KontakteSeite() else const SizedBox(),
+          if (_geoeffnet.contains(3)) const AufgabenSeite() else const SizedBox(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -42,6 +44,7 @@ class _HauptseiteState extends State<Hauptseite> {
           NavigationDestination(icon: Icon(Icons.mail_outline), selectedIcon: Icon(Icons.mail), label: 'E-Mail'),
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Kalender'),
           NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Kontakte'),
+          NavigationDestination(icon: Icon(Icons.task_alt_outlined), selectedIcon: Icon(Icons.task_alt), label: 'Aufgaben'),
         ],
       ),
     );

@@ -45,7 +45,19 @@ App-ID: `ch.babsy.mail.mobil` (Android und iOS). Android ab 8.0 (minSdk 26).
   Personen aus dem Verzeichnis lassen sich zu den eigenen Kontakten
   übernehmen. Eigene Kontakte anlegen, bearbeiten, löschen.
 
-Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Aufgaben, Push-Benachrichtigungen, Offline-Ablage, signierte Builds für die
+## Aufgaben
+
+- Listen aus Microsoft To Do über das Cockpit; «Aufgaben» zuerst, dazu
+  «Gekennzeichnete E-Mail» und eigene Listen (anlegen, umbenennen,
+  löschen).
+- Abhaken, als wichtig markieren, wischen zum Löschen, unten schnell neue
+  Aufgaben tippen. Erledigte auf Wunsch einblenden.
+- Aufgabe öffnen: Titel, Fälligkeit, Erinnerung, Status, Notiz; gespeichert
+  wird beim Zurückgehen, nur was sich geändert hat.
+- Oben «Offen im Cockpit» (Bewilligungen u. a.), öffnet das Cockpit im
+  Browser.
+
+Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Push-Benachrichtigungen, Offline-Ablage, signierte Builds für die
 Stores.
 
 ## Sicherheit
