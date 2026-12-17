@@ -29,11 +29,27 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release-Schlüssel nur in der CI (mobil-release.yml): Pfad und Passwort
+    // kommen aus der Umgebung, der Schlüssel selbst nur aus dem GitHub-Secret.
+    // Lokal fehlen sie, dann signiert Gradle mit dem Debug-Schlüssel, damit
+    // `flutter run --release` weiter geht. Den Schlüssel nie wechseln: Android
+    // nimmt ein Update nur mit demselben Schlüssel an.
+    val releaseSchluessel = System.getenv("BABSY_KEYSTORE")
+    signingConfigs {
+        if (releaseSchluessel != null) {
+            create("babsy") {
+                storeFile = file(releaseSchluessel)
+                storePassword = System.getenv("BABSY_KEYSTORE_PASSWORT")
+                keyAlias = "babsy-mail"
+                // PKCS12: Schlüssel- und Speicherpasswort sind dasselbe.
+                keyPassword = System.getenv("BABSY_KEYSTORE_PASSWORT")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseSchluessel != null) "babsy" else "debug")
         }
     }
 }
