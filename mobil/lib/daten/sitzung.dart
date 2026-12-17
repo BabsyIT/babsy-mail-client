@@ -1,6 +1,10 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../konfig.dart';
 import 'fehler.dart';
@@ -79,11 +83,41 @@ class SitzungNotifier extends AsyncNotifier<Sitzung?> {
   }
 
   /// Sitzung abgelaufen oder im Cockpit gelöscht: nur hier vergessen.
+  ///
+  /// Räumt auch weg, was die nächste Person sonst vorfände: die Cookies der
+  /// Microsoft-Anmeldung (mit `prompt=select_account` liesse sich sonst das
+  /// vorige Konto ohne Passwort wählen) und die geöffneten Anlagen. Scheitert
+  /// das Aufräumen, ist das Token trotzdem weg.
   Future<void> vergessen() async {
     await _speicher.delete(key: _token);
     await _speicher.delete(key: _email);
+    try {
+      await ref.read(webDatenLoeschenProvider)();
+    } catch (_) {}
+    try {
+      final ordner = anlagenOrdner(await ref.read(tempOrdnerProvider)());
+      if (await ordner.exists()) await ordner.delete(recursive: true);
+    } catch (_) {}
     state = const AsyncData(null);
   }
 }
 
 final sitzungProvider = AsyncNotifierProvider<SitzungNotifier, Sitzung?>(SitzungNotifier.new);
+
+/// Ordner für geöffnete Anlagen im Temp-Ordner der App (siehe `lesen.dart`).
+Directory anlagenOrdner(Directory temp) => Directory('${temp.path}/anlagen');
+
+/// Der Temp-Ordner der App; in Tests ersetzbar.
+final tempOrdnerProvider = Provider<Future<Directory> Function()>((_) => getTemporaryDirectory);
+
+/// Cookies, Cache und lokaler Speicher aller Webviews der App, also auch der
+/// Anmeldeseite. Cache und Speicher hängen an einem Controller, gelten aber
+/// für die ganze App (Android `WebStorage`, iOS Standard-Datenspeicher).
+final webDatenLoeschenProvider = Provider<Future<void> Function()>((_) => _webDatenLoeschen);
+
+Future<void> _webDatenLoeschen() async {
+  await WebViewCookieManager().clearCookies();
+  final web = WebViewController();
+  await web.clearCache();
+  await web.clearLocalStorage();
+}

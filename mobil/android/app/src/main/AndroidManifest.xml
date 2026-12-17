@@ -1,9 +1,17 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="Babsy Mail"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/sicherung_aus"
+        android:dataExtractionRules="@xml/datenuebertragung_aus"
+        tools:targetApi="31">
+        <!-- Keine Sicherung in die Cloud und keine Übertragung auf ein neues
+             Gerät: Im App-Ordner liegen Anlagen und Daten der Anmeldeseite. Das
+             Token im Keystore liesse sich ohnehin nicht mitnehmen. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
