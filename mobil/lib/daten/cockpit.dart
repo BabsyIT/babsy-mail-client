@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../konfig.dart';
 import 'fehler.dart';
+import 'kalender_modelle.dart';
 import 'modelle.dart';
 import 'sitzung.dart';
 
@@ -194,6 +195,60 @@ class Cockpit {
 
   Future<void> anlageEntfernen(String postfach, String entwurfId, String anlageId) =>
       _anfrage<dynamic>('DELETE', '/drafts/${_k(entwurfId)}/attachments/${_k(anlageId)}', abfrage: {'mailbox': postfach});
+
+  // ── Kalender (`/calendar…`, wie `CockpitKalender` im Desktop) ──────────
+
+  Future<List<Kalender>> kalender(String postfach) async {
+    final l = await _anfrage<List<dynamic>>('GET', '/calendars', abfrage: {'mailbox': postfach});
+    return l.whereType<Map<String, dynamic>>().map(Kalender.fromJson).toList();
+  }
+
+  /// Termine von [von] bis [bis] (Daten, höchstens 62 Tage). Das Cockpit
+  /// holt einen Tag Rand dazu; zugeschnitten wird in der Ansicht.
+  Future<List<Termin>> termine(String postfach, String kalenderId, DateTime von, DateTime bis) async {
+    final l = await _anfrage<List<dynamic>>(
+      'GET',
+      '/calendar/view',
+      abfrage: {'mailbox': postfach, 'calendarId': kalenderId, 'start': datumText(von), 'end': datumText(bis)},
+    );
+    return [
+      for (final j in l.whereType<Map<String, dynamic>>()) ?Termin.fromJson(j, kalenderId: kalenderId),
+    ];
+  }
+
+  Future<Termin> termin(String postfach, String id, {String? kalenderId}) async {
+    final j = await _anfrage<Map<String, dynamic>>('GET', '/calendar/events/${_k(id)}', abfrage: {'mailbox': postfach});
+    return Termin.fromJson(j, kalenderId: kalenderId) ?? (throw const CockpitFehler('Der Termin hat keine gültige Zeit.'));
+  }
+
+  Future<void> terminAnlegen(String postfach, String? kalenderId, TerminEingabe e) => _anfrage<dynamic>(
+    'POST',
+    '/calendar/events',
+    rumpf: {'mailbox': postfach, 'calendarId': ?kalenderId, 'termin': e.toJson()},
+  );
+
+  Future<void> terminAendern(String postfach, String id, TerminEingabe e) => _anfrage<dynamic>(
+    'PATCH',
+    '/calendar/events/${_k(id)}',
+    rumpf: {'mailbox': postfach, 'termin': e.toJson()},
+  );
+
+  Future<void> terminLoeschen(String postfach, String id) =>
+      _anfrage<dynamic>('DELETE', '/calendar/events/${_k(id)}', abfrage: {'mailbox': postfach});
+
+  /// Als Organisator absagen: Die Teilnehmenden bekommen eine Absage.
+  Future<void> terminAbsagen(String postfach, String id, String kommentar) => _anfrage<dynamic>(
+    'POST',
+    '/calendar/events/${_k(id)}/cancel',
+    rumpf: {'mailbox': postfach, 'kommentar': kommentar},
+  );
+
+  Future<void> terminAntworten(String postfach, String id, Einladungsantwort a, {String kommentar = '', bool senden = true}) =>
+      _anfrage<dynamic>(
+        'POST',
+        '/calendar/events/${_k(id)}/respond',
+        rumpf: {'mailbox': postfach, 'antwort': a.wert, 'kommentar': kommentar, 'senden': senden},
+      );
 }
 
 /// Die Datenquelle der angemeldeten Person; ohne Sitzung `null`.

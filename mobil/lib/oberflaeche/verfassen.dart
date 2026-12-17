@@ -5,18 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../daten/cockpit.dart';
 import '../daten/modelle.dart';
 import '../logik/anzeige.dart';
+import 'adressfeld.dart';
 import 'gemeinsam.dart';
-
-/// Vorschläge fürs Adressfeld, einmal je Sitzung geladen.
-final empfaengerProvider = FutureProvider<List<Empfaenger>>((ref) async {
-  final c = ref.watch(cockpitProvider);
-  if (c == null) return const [];
-  try {
-    return await c.empfaenger();
-  } catch (_) {
-    return const [];
-  }
-});
 
 /// Neue Mail, Antwort oder Weiterleitung. Geschrieben wird immer in einen
 /// Entwurf im Postfach: Antwort und Weiterleitung (samt Zitat) baut Graph,
@@ -238,14 +228,14 @@ class _VerfassenSeiteState extends ConsumerState<VerfassenSeite> {
                   const Divider(height: 1),
                   _Zeile(
                     beschriftung: 'An',
-                    kind: _Adressfeld(steuerung: _an, vorschlaege: vorschlaege),
+                    kind: Adressfeld(steuerung: _an, vorschlaege: vorschlaege),
                     nachher: _ccOffen
                         ? null
                         : IconButton(icon: const Icon(Icons.expand_more), tooltip: 'Cc', onPressed: () => setState(() => _ccOffen = true)),
                   ),
                   const Divider(height: 1),
                   if (_ccOffen) ...[
-                    _Zeile(beschriftung: 'Cc', kind: _Adressfeld(steuerung: _cc, vorschlaege: vorschlaege)),
+                    _Zeile(beschriftung: 'Cc', kind: Adressfeld(steuerung: _cc, vorschlaege: vorschlaege)),
                     const Divider(height: 1),
                   ],
                   _Zeile(
@@ -314,84 +304,6 @@ class _Zeile extends StatelessWidget {
           ?nachher,
           if (nachher == null) const SizedBox(width: 16),
         ],
-      ),
-    );
-  }
-}
-
-/// Adressen, getrennt mit Komma. Vorschläge für das Wort, das gerade
-/// getippt wird, aus den Babsy-Leuten im Cockpit.
-class _Adressfeld extends StatefulWidget {
-  const _Adressfeld({required this.steuerung, required this.vorschlaege});
-  final TextEditingController steuerung;
-  final List<Empfaenger> vorschlaege;
-
-  @override
-  State<_Adressfeld> createState() => _AdressfeldState();
-}
-
-class _AdressfeldState extends State<_Adressfeld> {
-  // RawAutocomplete verlangt mit eigenem Controller auch einen eigenen
-  // FocusNode; er muss Neuaufbauten überleben, sonst geht der Fokus verloren.
-  final _fokus = FocusNode();
-
-  @override
-  void dispose() {
-    _fokus.dispose();
-    super.dispose();
-  }
-
-  static String _letztes(String text) => text.split(RegExp(r'[,;]')).last.trim();
-
-  @override
-  Widget build(BuildContext context) {
-    final steuerung = widget.steuerung;
-    final vorschlaege = widget.vorschlaege;
-    return RawAutocomplete<Empfaenger>(
-      textEditingController: steuerung,
-      focusNode: _fokus,
-      optionsBuilder: (v) {
-        final w = _letztes(v.text).toLowerCase();
-        if (w.length < 2) return const [];
-        return vorschlaege.where((e) => e.name.toLowerCase().contains(w) || e.email.toLowerCase().contains(w)).take(6);
-      },
-      displayStringForOption: (e) => e.email,
-      onSelected: (e) {
-        // Nur das angefangene Wort ersetzen, die übrigen Adressen bleiben.
-        final teile = steuerung.text.split(RegExp(r'[,;]'));
-        teile[teile.length - 1] = ' ${e.email}';
-        final neu = '${teile.join(',').trim()}, ';
-        steuerung.value = TextEditingValue(text: neu, selection: TextSelection.collapsed(offset: neu.length));
-      },
-      fieldViewBuilder: (c, s, f, abschicken) => TextField(
-        controller: s,
-        focusNode: f,
-        keyboardType: TextInputType.emailAddress,
-        autocorrect: false,
-        decoration: const InputDecoration(border: InputBorder.none, isDense: true),
-      ),
-      optionsViewBuilder: (c, waehlen, optionen) => Align(
-        alignment: Alignment.topLeft,
-        child: Material(
-          elevation: 4,
-          borderRadius: BorderRadius.circular(8),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 280, maxWidth: 360),
-            child: ListView(
-              padding: EdgeInsets.zero,
-              shrinkWrap: true,
-              children: [
-                for (final e in optionen)
-                  ListTile(
-                    leading: Avatar(name: e.name, schluessel: e.email, radius: 16),
-                    title: Text(e.name),
-                    subtitle: Text(e.email),
-                    onTap: () => waehlen(e),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
