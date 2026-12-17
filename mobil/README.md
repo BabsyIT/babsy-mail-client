@@ -35,8 +35,17 @@ App-ID: `ch.babsy.mail.mobil` (Android und iOS). Android ab 8.0 (minSdk 26).
   als Organisator absagen (einzeln oder die ganze Serie).
 - Zeiten sind Schweizer Wandzeit wie im Cockpit, nie UTC.
 
-Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Kontakte,
-Aufgaben, Push-Benachrichtigungen, Offline-Ablage, signierte Builds für die
+## Kontakte
+
+- «Meine Kontakte» aus dem Postfach (auch geteilte Postfächer und weitere
+  Kontaktordner), nach Buchstaben gruppiert, Suche ohne Akzente.
+- «Babsy-Verzeichnis» aus dem Cockpit, nach Art gefiltert, Suche im
+  Cockpit, lädt beim Scrollen nach. Ohne Leserecht ein Hinweis.
+- Kontakt öffnen: E-Mail schreiben, anrufen, lange drücken kopiert.
+  Personen aus dem Verzeichnis lassen sich zu den eigenen Kontakten
+  übernehmen. Eigene Kontakte anlegen, bearbeiten, löschen.
+
+Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Aufgaben, Push-Benachrichtigungen, Offline-Ablage, signierte Builds für die
 Stores.
 
 ## Sicherheit

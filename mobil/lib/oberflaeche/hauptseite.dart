@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'kalender.dart';
+import 'kontakte.dart';
 import 'posteingang.dart';
 
 /// Die Bereiche der App mit einer Leiste unten, wie in den mobilen
@@ -15,7 +16,7 @@ class Hauptseite extends StatefulWidget {
 class _HauptseiteState extends State<Hauptseite> {
   int _bereich = 0;
 
-  /// Der Kalender lädt erst, wenn er zum ersten Mal geöffnet wird.
+  /// Kalender und Kontakte laden erst, wenn sie zum ersten Mal geöffnet werden.
   final _geoeffnet = <int>{0};
 
   @override
@@ -26,6 +27,7 @@ class _HauptseiteState extends State<Hauptseite> {
         children: [
           const PosteingangSeite(),
           if (_geoeffnet.contains(1)) const KalenderSeite() else const SizedBox(),
+          if (_geoeffnet.contains(2)) const KontakteSeite() else const SizedBox(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -39,6 +41,7 @@ class _HauptseiteState extends State<Hauptseite> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.mail_outline), selectedIcon: Icon(Icons.mail), label: 'E-Mail'),
           NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Kalender'),
+          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Kontakte'),
         ],
       ),
     );
