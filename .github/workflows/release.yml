@@ -272,8 +272,36 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.entwurf.outputs.version }}
 
+      # Die Mitarbeiterseite auf SharePoint verlinkt immer auf
+      # releases/latest/download/<fester Name>. Die Tauri-Dateien tragen die
+      # Version im Namen, darum kommen Kopien mit festem Namen dazu. Sie
+      # haben keine .sig und keine Architektur im Namen, latest-json.mjs
+      # beachtet sie also nicht (und läuft ohnehin vorher).
+      - name: Feste Download-Namen
+        run: |
+          mkdir -p fest && cd fest
+          kopie() {
+            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$1" --output "$2"
+          }
+          kopie "Babsy.Mail_${VERSION}_x64-setup.exe" Babsy-Mail-Windows.exe
+          kopie "Babsy.Mail_${VERSION}_universal.dmg" Babsy-Mail-macOS.dmg
+          kopie "Babsy.Mail_${VERSION}_amd64.deb" Babsy-Mail-Linux.deb
+          kopie "Babsy.Mail-${VERSION}-1.x86_64.rpm" Babsy-Mail-Linux.rpm
+          kopie "Babsy.Mail_${VERSION}_amd64.AppImage" Babsy-Mail-Linux.AppImage
+          gh release upload "v$VERSION" ./* --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.entwurf.outputs.version }}
+
       - name: Release veröffentlichen
         run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.entwurf.outputs.version }}
+
+  sharepoint:
+    needs: veroeffentlichen
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/sharepoint.yml

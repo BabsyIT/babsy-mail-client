@@ -1,0 +1,47 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { inflateRawSync } from 'node:zlib'
+import { abschnitte, androidVersion, bibliothekPfad, standText, STUECK } from './sharepoint.mjs'
+import { anleitungDocx, DATEIEN } from './anleitung.mjs'
+
+test('abschnitte: Vielfache von 320 KiB, letzter Rest, nichts doppelt', () => {
+  assert.equal(STUECK % (320 * 1024), 0)
+  assert.deepEqual(abschnitte(10), [[0, 9]])
+  const g = STUECK * 2 + 5
+  assert.deepEqual(abschnitte(g), [[0, STUECK - 1], [STUECK, 2 * STUECK - 1], [2 * STUECK, g - 1]])
+  assert.deepEqual(abschnitte(STUECK), [[0, STUECK - 1]])
+})
+
+test('androidVersion aus dem Release-Titel', () => {
+  assert.equal(androidVersion('Babsy Mail Android 1.0.0 (12)'), '1.0.0 (12)')
+  assert.equal(androidVersion('etwas anderes'), undefined)
+  assert.equal(androidVersion(undefined), undefined)
+})
+
+test('bibliothekPfad kodiert jedes Segment', () => {
+  assert.equal(bibliothekPfad('Babsy Mail', 'Babsy Mail installieren.docx'), 'Babsy%20Mail/Babsy%20Mail%20installieren.docx')
+  assert.equal(bibliothekPfad('/IT/Programme/', 'a.exe'), 'IT/Programme/a.exe')
+})
+
+test('standText ist Schweizer Datum in Schweizer Zeit', () => {
+  // 23:30 UTC am 31.12. ist in Zürich schon der 1.1.
+  assert.equal(standText(new Date('2026-12-31T23:30:00Z')), '01.01.2027')
+})
+
+// document.xml aus der .docx (Zip) holen, ohne Zusatzpaket.
+function dokumentXml(buf) {
+  let i = buf.indexOf(Buffer.from('word/document.xml'))
+  i -= 30
+  const art = buf.readUInt16LE(i + 8), groesse = buf.readUInt32LE(i + 18)
+  const start = i + 30 + buf.readUInt16LE(i + 26) + buf.readUInt16LE(i + 28)
+  const roh = buf.subarray(start, start + groesse)
+  return (art === 8 ? inflateRawSync(roh) : roh).toString('utf8')
+}
+
+test('Anleitung: Versionen, Links, «folgt» ohne Android', async () => {
+  const links = Object.fromEntries(DATEIEN.filter((d) => d.art === 'desktop').map((d) => [d.name, `https://x.sharepoint.com/${d.name}`]))
+  const xml = dokumentXml(await anleitungDocx({ desktop: '0.7.3', stand: '17.12.2026', links }))
+  assert.match(xml, /Computer 0\.7\.3 · Android folgt · Stand 17\.12\.2026/)
+  assert.match(xml, /Babsy-Mail-Windows\.exe/)
+  assert.match(xml, /Trotzdem ausführen/)
+})
