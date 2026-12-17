@@ -1,0 +1,44 @@
+name: SharePoint abgleichen
+
+# Legt die neueste Fassung (Installer + Anleitung) in die SharePoint-
+# Bibliothek der Mitarbeitenden (scripts/sharepoint.mjs). Wird von
+# release.yml und mobil-release.yml nach dem Veröffentlichen aufgerufen,
+# lässt sich aber auch von Hand starten (z. B. nach einer Textänderung in
+# scripts/anleitung.mjs).
+#
+# Kein Secret: Die Umgebung `sharepoint` (nur für main freigegeben) darf
+# ein OIDC-Token holen, das Entra gegen ein Graph-Token tauscht. Die
+# Entra-App hat nur Sites.Selected mit Schreibrecht auf die eine Website.
+# Einrichtung: docs/sharepoint.md.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  abgleichen:
+    # Ohne Einrichtung (Variablen fehlen) still überspringen.
+    if: vars.SHAREPOINT_SITE != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: sharepoint
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: node scripts/sharepoint.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AZURE_CLIENT_ID: ${{ vars.SHAREPOINT_CLIENT_ID }}
+          AZURE_TENANT_ID: 81b6f446-f5a3-4811-98ea-1ab01e6adcfa
+          SHAREPOINT_SITE: ${{ vars.SHAREPOINT_SITE }}
+          SHAREPOINT_ORDNER: ${{ vars.SHAREPOINT_ORDNER || 'Babsy Mail' }}
+          SHAREPOINT_BIBLIOTHEK: ${{ vars.SHAREPOINT_BIBLIOTHEK }}
