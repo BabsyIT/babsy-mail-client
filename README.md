@@ -129,6 +129,18 @@ npx tauri build      # Installer für das eigene System
 
 Die Installer für Windows, macOS, Linux und Linux ARM64 stehen unter [Releases](https://github.com/BabsyIT/babsy-mail-client/releases). Jeder Stand auf `main` wird ein Release `vX.Y.Z` (`.github/workflows/release.yml`).
 
+Für die Mitarbeiterseite gibt es dieselben Installer zusätzlich unter festem Namen, die immer auf die neueste Fassung zeigen:
+
+| System | Link |
+|---|---|
+| Windows | https://github.com/BabsyIT/babsy-mail-client/releases/latest/download/Babsy-Mail-Windows.exe |
+| macOS | https://github.com/BabsyIT/babsy-mail-client/releases/latest/download/Babsy-Mail-macOS.dmg |
+| Linux (Debian, Ubuntu) | https://github.com/BabsyIT/babsy-mail-client/releases/latest/download/Babsy-Mail-Linux.deb |
+| Linux (Fedora) | https://github.com/BabsyIT/babsy-mail-client/releases/latest/download/Babsy-Mail-Linux.rpm |
+| Linux (andere) | https://github.com/BabsyIT/babsy-mail-client/releases/latest/download/Babsy-Mail-Linux.AppImage |
+
+Diese Links nicht ändern: Die SharePoint-Seite verweist darauf.
+
 Die Versionsnummer steht in `src-tauri/tauri.conf.json`, `package.json` und `src-tauri/Cargo.toml` — alle drei gleich, das prüft `node scripts/version.mjs`. **Vor dem Überführen nach `main` die Version erhöhen**; eine schon veröffentlichte Nummer wird nicht überschrieben, der Lauf bricht dann ab.
 
 PRs und Pushes auf `dev` bauen die Installer ebenfalls (`.github/workflows/build.yml`); dort hängen sie nur als Artefakte am Lauf.
