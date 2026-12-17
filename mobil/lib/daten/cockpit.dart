@@ -1,0 +1,204 @@
+export 'fehler.dart';
+
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../konfig.dart';
+import 'fehler.dart';
+import 'modelle.dart';
+import 'sitzung.dart';
+
+/// Nur diese Pfade bekommen das Token, wie im Desktopprogramm
+/// (`erlaubt` in `src-tauri/src/cockpit.rs`).
+bool erlaubterPfad(String pfad) {
+  final u = Uri.parse(Konfig.cockpit).resolve(pfad);
+  if (u.origin != Uri.parse(Konfig.cockpit).origin) return false;
+  final p = u.path;
+  if (p.split('/').contains('..')) return false;
+  return p.startsWith('/api/mailbox-client/') || p == '/api/mobile/sitzung';
+}
+
+String _k(String teil) => Uri.encodeComponent(teil);
+
+/// `/api/mailbox-client` im Cockpit.
+class Cockpit {
+  Cockpit(this._token, this._beiAbmeldung)
+    : _dio = Dio(
+        BaseOptions(
+          baseUrl: Konfig.cockpit,
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 60),
+          validateStatus: (_) => true,
+          headers: {'User-Agent': 'BabsyMail-Mobil'},
+        ),
+      );
+
+  final String _token;
+  final void Function() _beiAbmeldung;
+  final Dio _dio;
+
+  Future<T> _anfrage<T>(
+    String methode,
+    String pfad, {
+    Map<String, Object?> abfrage = const {},
+    Object? rumpf,
+    ResponseType antwortTyp = ResponseType.json,
+  }) async {
+    final voll = '/api/mailbox-client$pfad';
+    if (!erlaubterPfad(voll)) throw CockpitFehler('Pfad nicht erlaubt: $pfad');
+    final q = {
+      for (final e in abfrage.entries)
+        if (e.value != null && e.value != '') e.key: e.value,
+    };
+    final Response<dynamic> r;
+    try {
+      r = await _dio.request<dynamic>(
+        voll,
+        queryParameters: q,
+        data: rumpf,
+        options: Options(method: methode, headers: {'Authorization': 'Bearer $_token'}, responseType: antwortTyp),
+      );
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.badResponse) rethrow;
+      throw const Offline();
+    }
+    final status = r.statusCode ?? 0;
+    if (status == 401) {
+      _beiAbmeldung();
+      throw const Abgemeldet();
+    }
+    if (status >= 400) {
+      final fehler = r.data is Map ? (r.data as Map)['error'] : null;
+      if (status == 404 && fehler == null) {
+        throw const CockpitFehler('Das Cockpit kennt diese Funktion noch nicht — es braucht eine neuere Fassung.');
+      }
+      throw CockpitFehler(fehler is String ? fehler : 'Das Cockpit antwortete mit $status.');
+    }
+    return r.data as T;
+  }
+
+  Future<List<Postfach>> postfaecher() async {
+    final l = await _anfrage<List<dynamic>>('GET', '/mailboxes');
+    return l.whereType<Map<String, dynamic>>().map(Postfach.fromJson).toList();
+  }
+
+  Future<List<Ordner>> ordner(String postfach) async {
+    final l = await _anfrage<List<dynamic>>('GET', '/folders', abfrage: {'mailbox': postfach});
+    return l.whereType<Map<String, dynamic>>().map(Ordner.fromJson).toList();
+  }
+
+  /// [filter]: `ungelesen`, `gekennzeichnet`, `anlagen` (Cockpit PR #532).
+  /// Gesucht wird wie in Outlook im ganzen Postfach, nicht nur im Ordner.
+  Future<Seite> nachrichten(String postfach, String? ordnerId, {String? suche, String? filter, int skip = 0, int top = 30}) async {
+    final r = await _anfrage<Map<String, dynamic>>(
+      'GET',
+      '/messages',
+      abfrage: {
+        'mailbox': postfach,
+        'folderId': (suche ?? '').trim().isEmpty ? ordnerId : null,
+        'search': suche?.trim(),
+        'filter': filter,
+        'skip': skip,
+        'top': top,
+      },
+    );
+    final l = (r['messages'] as List? ?? const []).whereType<Map<String, dynamic>>().map(Nachricht.fromJson).toList();
+    return Seite(
+      nachrichten: l,
+      weitere: r['hasMore'] == true,
+      naechste: r['nextSkip'] is num ? (r['nextSkip'] as num).toInt() : skip + l.length,
+    );
+  }
+
+  Future<NachrichtDetail> nachricht(String postfach, String id, {bool bilder = false}) async {
+    final r = await _anfrage<Map<String, dynamic>>(
+      'GET',
+      '/messages/${_k(id)}',
+      abfrage: {'mailbox': postfach, 'images': bilder ? true : null},
+    );
+    return NachrichtDetail.fromJson(r);
+  }
+
+  Future<void> alsGelesen(String postfach, String id, bool gelesen) =>
+      _anfrage<dynamic>('POST', '/messages/${_k(id)}/read', rumpf: {'mailbox': postfach, 'isRead': gelesen});
+
+  Future<void> loeschen(String postfach, String id) =>
+      _anfrage<dynamic>('POST', '/messages/${_k(id)}/delete', rumpf: {'mailbox': postfach});
+
+  /// Gibt die neue Kennung zurück — Graph vergibt sie beim Verschieben neu.
+  Future<String> verschieben(String postfach, String id, String zielOrdnerId) async {
+    final r = await _anfrage<Map<String, dynamic>>(
+      'POST',
+      '/messages/${_k(id)}/move',
+      rumpf: {'mailbox': postfach, 'zielId': zielOrdnerId},
+    );
+    return r['id'] as String? ?? id;
+  }
+
+  Future<void> kennzeichnen(String postfach, String id, Kennzeichnung k) =>
+      _anfrage<dynamic>('POST', '/messages/${_k(id)}/flag', rumpf: {'mailbox': postfach, 'flagStatus': k.wert});
+
+  Future<Uint8List> anlage(String postfach, String nachrichtId, String anlageId) async {
+    final r = await _anfrage<List<int>>(
+      'GET',
+      '/messages/${_k(nachrichtId)}/attachments/${_k(anlageId)}',
+      abfrage: {'mailbox': postfach},
+      antwortTyp: ResponseType.bytes,
+    );
+    return Uint8List.fromList(r);
+  }
+
+  Future<List<Empfaenger>> empfaenger() async {
+    final l = await _anfrage<List<dynamic>>('GET', '/empfaenger');
+    return l.whereType<Map<String, dynamic>>().map(Empfaenger.fromJson).toList();
+  }
+
+  // ── Schreiben: immer über einen Entwurf im Postfach, wie im Desktop.
+  // Antwort und Weiterleitung baut Graph selbst auf, damit der Strang beim
+  // Empfänger zusammenbleibt.
+
+  Future<String> entwurfAnlegen(String postfach, EntwurfArt art, {String? bezugId}) async {
+    final r = await _anfrage<Map<String, dynamic>>(
+      'POST',
+      '/drafts',
+      rumpf: {'mailbox': postfach, 'kind': art.wert, 'messageId': ?bezugId},
+    );
+    return r['id'] as String;
+  }
+
+  Future<Entwurf> entwurf(String postfach, String id) async =>
+      Entwurf.fromJson(await _anfrage<Map<String, dynamic>>('GET', '/drafts/${_k(id)}', abfrage: {'mailbox': postfach}));
+
+  Future<void> entwurfSpeichern(String postfach, String id, {required List<String> an, required List<String> cc, required String betreff, required String html}) =>
+      _anfrage<dynamic>(
+        'PUT',
+        '/drafts/${_k(id)}',
+        abfrage: {'mailbox': postfach},
+        rumpf: {'mailbox': postfach, 'to': an, 'cc': cc, 'subject': betreff, 'html': html},
+      );
+
+  Future<void> entwurfSenden(String postfach, String id) =>
+      _anfrage<dynamic>('POST', '/drafts/${_k(id)}/send', abfrage: {'mailbox': postfach}, rumpf: {'mailbox': postfach});
+
+  Future<void> entwurfVerwerfen(String postfach, String id) =>
+      _anfrage<dynamic>('DELETE', '/drafts/${_k(id)}', abfrage: {'mailbox': postfach});
+
+  Future<void> anlageAnfuegen(String postfach, String entwurfId, String name, Uint8List inhalt) => _anfrage<dynamic>(
+    'POST',
+    '/drafts/${_k(entwurfId)}/attachments',
+    abfrage: {'mailbox': postfach},
+    rumpf: FormData.fromMap({'file': MultipartFile.fromBytes(inhalt, filename: name)}),
+  );
+
+  Future<void> anlageEntfernen(String postfach, String entwurfId, String anlageId) =>
+      _anfrage<dynamic>('DELETE', '/drafts/${_k(entwurfId)}/attachments/${_k(anlageId)}', abfrage: {'mailbox': postfach});
+}
+
+/// Die Datenquelle der angemeldeten Person; ohne Sitzung `null`.
+final cockpitProvider = Provider<Cockpit?>((ref) {
+  final s = ref.watch(sitzungProvider).value;
+  if (s == null) return null;
+  return Cockpit(s.token, () => ref.read(sitzungProvider.notifier).vergessen());
+});
