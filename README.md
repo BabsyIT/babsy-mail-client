@@ -139,7 +139,7 @@ Für die Mitarbeiterseite gibt es dieselben Installer zusätzlich unter festem N
 | Linux (Fedora) | https://github.com/BabsyIT/babsy-mail-client/releases/latest/download/Babsy-Mail-Linux.rpm |
 | Linux (andere) | https://github.com/BabsyIT/babsy-mail-client/releases/latest/download/Babsy-Mail-Linux.AppImage |
 
-Diese Links nicht ändern: Die SharePoint-Seite verweist darauf.
+Diese Links nicht ändern. Nach jedem Release legt `.github/workflows/sharepoint.yml` dieselben Dateien und die Anleitung für Mitarbeitende (Word, Babsy-CI) in die SharePoint-Bibliothek; Einrichtung in [docs/sharepoint.md](docs/sharepoint.md).
 
 Die Versionsnummer steht in `src-tauri/tauri.conf.json`, `package.json` und `src-tauri/Cargo.toml` — alle drei gleich, das prüft `node scripts/version.mjs`. **Vor dem Überführen nach `main` die Version erhöhen**; eine schon veröffentlichte Nummer wird nicht überschrieben, der Lauf bricht dann ab.
 

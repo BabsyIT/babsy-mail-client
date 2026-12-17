@@ -298,3 +298,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.entwurf.outputs.version }}
+
+  sharepoint:
+    needs: veroeffentlichen
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/sharepoint.yml
