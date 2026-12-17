@@ -72,25 +72,25 @@ void main() {
   });
 
   test('Ganztägig endet ausschliesslich', () {
-    expect(tageDes(t('2026-12-14T00:00:00', '2026-12-15T00:00:00', ganz: true)), [DateTime(2026, 12, 14)]);
+    expect(tageDes(t('2026-12-14T00:00:00', '2026-12-15T00:00:00', ganz: true)), [DateTime.utc(2026, 12, 14)]);
     expect(tageDes(t('2026-12-14T00:00:00', '2026-12-17T00:00:00', ganz: true)).length, 3);
-    expect(tageDes(t('2026-12-14T22:00:00', '2026-12-15T00:00:00')), [DateTime(2026, 12, 14)]);
+    expect(tageDes(t('2026-12-14T22:00:00', '2026-12-15T00:00:00')), [DateTime.utc(2026, 12, 14)]);
     expect(tageDes(t('2026-12-14T22:00:00', '2026-12-15T08:00:00')).length, 2);
   });
 
   test('Tage über die Umstellung auf Sommerzeit', () {
     final tage = tageDes(t('2026-03-28T00:00:00', '2026-03-31T00:00:00', ganz: true));
-    expect(tage, [DateTime(2026, 3, 28), DateTime(2026, 3, 29), DateTime(2026, 3, 30)]);
-    expect(wochenBeginn(DateTime(2026, 12, 20)), DateTime(2026, 12, 14));
-    expect(wochenBeginn(DateTime(2026, 12, 14, 15)), DateTime(2026, 12, 14));
+    expect(tage, [DateTime.utc(2026, 3, 28), DateTime.utc(2026, 3, 29), DateTime.utc(2026, 3, 30)]);
+    expect(wochenBeginn(DateTime.utc(2026, 12, 20)), DateTime.utc(2026, 12, 14));
+    expect(wochenBeginn(DateTime.utc(2026, 12, 14, 15)), DateTime.utc(2026, 12, 14));
   });
 
   test('Zeitspanne je Tag', () {
     final ueber = t('2026-12-14T22:00:00', '2026-12-15T08:00:00');
-    expect(zeitspanne(ueber, DateTime(2026, 12, 14)), 'ab 22:00');
-    expect(zeitspanne(ueber, DateTime(2026, 12, 15)), 'bis 08:00');
-    expect(zeitspanne(t('2026-12-14T09:00:00', '2026-12-14T10:30:00'), DateTime(2026, 12, 14)), '09:00 – 10:30');
-    expect(zeitspanne(t('2026-12-13T09:00:00', '2026-12-16T10:00:00'), DateTime(2026, 12, 14)), 'Ganztägig');
+    expect(zeitspanne(ueber, DateTime.utc(2026, 12, 14)), 'ab 22:00');
+    expect(zeitspanne(ueber, DateTime.utc(2026, 12, 15)), 'bis 08:00');
+    expect(zeitspanne(t('2026-12-14T09:00:00', '2026-12-14T10:30:00'), DateTime.utc(2026, 12, 14)), '09:00 – 10:30');
+    expect(zeitspanne(t('2026-12-13T09:00:00', '2026-12-16T10:00:00'), DateTime.utc(2026, 12, 14)), 'Ganztägig');
   });
 
   test('Nach Tagen, ganztägig zuerst', () {
@@ -98,9 +98,9 @@ void main() {
       t('2026-12-14T09:00:00', '2026-12-14T10:00:00', id: 'b'),
       t('2026-12-14T00:00:00', '2026-12-15T00:00:00', ganz: true, id: 'a'),
       t('2026-12-20T09:00:00', '2026-12-20T10:00:00', id: 'draussen'),
-    ], DateTime(2026, 12, 14), DateTime(2026, 12, 15));
-    expect(m.keys, [DateTime(2026, 12, 14)]);
-    expect(m[DateTime(2026, 12, 14)]!.map((x) => x.id), ['a', 'b']);
+    ], DateTime.utc(2026, 12, 14), DateTime.utc(2026, 12, 15));
+    expect(m.keys, [DateTime.utc(2026, 12, 14)]);
+    expect(m[DateTime.utc(2026, 12, 14)]!.map((x) => x.id), ['a', 'b']);
   });
 
   test('Überlappende Termine nebeneinander', () {

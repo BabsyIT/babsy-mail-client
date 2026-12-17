@@ -8,8 +8,10 @@ import 'package:intl/intl.dart';
 /// «Gestern», in den letzten sechs Tagen der Wochentag, sonst das Datum.
 String zeitKurz(DateTime? t, DateTime jetzt) {
   if (t == null) return '';
-  final heute = DateTime(jetzt.year, jetzt.month, jetzt.day);
-  final tag = DateTime(t.year, t.month, t.day);
+  // Tage als `DateTime.utc` zählen: Lokal hat der Tag der Zeitumstellung 23
+  // oder 25 Stunden, und `inDays` läge danach um einen Tag daneben.
+  final heute = DateTime.utc(jetzt.year, jetzt.month, jetzt.day);
+  final tag = DateTime.utc(t.year, t.month, t.day);
   final tage = heute.difference(tag).inDays;
   if (tage <= 0) return DateFormat.Hm('de_CH').format(t);
   if (tage == 1) return 'Gestern';

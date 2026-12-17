@@ -5,17 +5,21 @@ import 'package:intl/intl.dart';
 
 import '../daten/aufgaben_modelle.dart';
 
-DateTime? _tag(String? jjjjmmtt) => jjjjmmtt == null ? null : DateTime.tryParse(jjjjmmtt);
+/// Kalendertage als `DateTime.utc`: Ohne Sommerzeit hat jeder Tag 24 Stunden,
+/// `difference(…).inDays` zählt dann genau die Tage.
+DateTime _datum(DateTime t) => DateTime.utc(t.year, t.month, t.day);
+
+DateTime? _tag(String? jjjjmmtt) {
+  final t = jjjjmmtt == null ? null : DateTime.tryParse(jjjjmmtt);
+  return t == null ? null : _datum(t);
+}
 
 /// Fälligkeit wie in den Aufgaben-Apps: «Heute», «Morgen», «Gestern»,
 /// sonst das Datum.
 String faelligText(String? faellig, DateTime jetzt) {
   final f = _tag(faellig);
   if (f == null) return '';
-  final heute = DateTime(jetzt.year, jetzt.month, jetzt.day);
-  final tage = DateTime(f.year, f.month, f.day).difference(heute).inDays;
-  // Über die Sommerzeit kann `inDays` um eine Stunde danebenliegen; gerundet
-  // über die Kalendertage vergleichen.
+  final tage = f.difference(_datum(jetzt)).inDays;
   if (tage == 0) return 'Heute';
   if (tage == 1) return 'Morgen';
   if (tage == -1) return 'Gestern';
@@ -26,7 +30,7 @@ String faelligText(String? faellig, DateTime jetzt) {
 bool ueberfaellig(Aufgabe a, DateTime jetzt) {
   final f = _tag(a.faellig);
   if (f == null || a.erledigt) return false;
-  return f.isBefore(DateTime(jetzt.year, jetzt.month, jetzt.day));
+  return f.isBefore(_datum(jetzt));
 }
 
 /// Offene zuerst (in der Reihenfolge des Cockpits), erledigte danach, die

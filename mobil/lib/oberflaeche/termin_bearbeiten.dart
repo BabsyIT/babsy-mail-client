@@ -64,16 +64,16 @@ class _TerminBearbeitenSeiteState extends ConsumerState<TerminBearbeitenSeite> {
       _betreff.text = a.betreff;
       _ort.text = a.ort;
       _teilnehmende.text = [for (final p in a.teilnehmende) p.address].join(', ');
-      _beginn = a.beginn;
-      _ende = a.ende;
+      _beginn = wandzeit(a.beginn);
+      _ende = wandzeit(a.ende);
       _ganztaegig = a.ganztaegig;
       _online = a.onlineBesprechung;
       _privat = a.privat;
       _erinnerung = a.erinnerung;
       _anzeigenAls = a.anzeigenAls;
     } else {
-      _beginn = widget.beginn;
-      _ende = widget.beginn.add(const Duration(minutes: 30));
+      _beginn = wandzeit(widget.beginn);
+      _ende = _beginn.add(const Duration(minutes: 30));
     }
     final standard = widget.kalender.where((k) => k.standard).firstOrNull ?? widget.kalender.firstOrNull;
     _kalenderId = widget.kalender.any((k) => k.id == widget.kalenderId) ? widget.kalenderId : standard?.id;
@@ -101,8 +101,8 @@ class _TerminBearbeitenSeiteState extends ConsumerState<TerminBearbeitenSeite> {
         _anzeigenAls = _alt?.anzeigenAls ?? AnzeigenAls.frei;
       } else {
         final letzter = plusTage(tagVon(_ende), -1);
-        _beginn = DateTime(_beginn.year, _beginn.month, _beginn.day, 9);
-        _ende = DateTime(letzter.year, letzter.month, letzter.day, 9, 30);
+        _beginn = DateTime.utc(_beginn.year, _beginn.month, _beginn.day, 9);
+        _ende = DateTime.utc(letzter.year, letzter.month, letzter.day, 9, 30);
         if (!_ende.isAfter(_beginn)) _ende = _beginn.add(const Duration(minutes: 30));
         _anzeigenAls = _alt?.anzeigenAls ?? AnzeigenAls.beschaeftigt;
       }
@@ -122,13 +122,13 @@ class _TerminBearbeitenSeiteState extends ConsumerState<TerminBearbeitenSeite> {
     setState(() {
       if (beginn) {
         // Die Dauer bleibt, wie in Outlook.
-        final dauer = _ende.difference(_beginn);
-        _beginn = DateTime(d.year, d.month, d.day, _beginn.hour, _beginn.minute);
-        _ende = _beginn.add(dauer);
+        final (b, e) = aufTagVerschoben(_beginn, _ende, ganztaegig: _ganztaegig, tag: d);
+        _beginn = b;
+        _ende = e;
       } else if (_ganztaegig) {
         _ende = plusTage(tagVon(d), 1);
       } else {
-        _ende = DateTime(d.year, d.month, d.day, _ende.hour, _ende.minute);
+        _ende = DateTime.utc(d.year, d.month, d.day, _ende.hour, _ende.minute);
       }
     });
   }
@@ -143,11 +143,11 @@ class _TerminBearbeitenSeiteState extends ConsumerState<TerminBearbeitenSeite> {
     if (z == null) return;
     setState(() {
       if (beginn) {
-        final dauer = _ende.difference(_beginn);
-        _beginn = DateTime(_beginn.year, _beginn.month, _beginn.day, z.hour, z.minute);
-        _ende = _beginn.add(dauer);
+        final (b, e) = aufZeitVerschoben(_beginn, _ende, stunde: z.hour, minute: z.minute);
+        _beginn = b;
+        _ende = e;
       } else {
-        _ende = DateTime(_ende.year, _ende.month, _ende.day, z.hour, z.minute);
+        _ende = DateTime.utc(_ende.year, _ende.month, _ende.day, z.hour, z.minute);
       }
     });
   }

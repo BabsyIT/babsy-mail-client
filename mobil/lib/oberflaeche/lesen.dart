@@ -9,6 +9,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../daten/cockpit.dart';
 import '../daten/modelle.dart';
+import '../daten/sitzung.dart' show anlagenOrdner;
 import '../logik/anzeige.dart';
 import 'gemeinsam.dart';
 import 'verfassen.dart';
@@ -166,8 +167,8 @@ class _LesenSeiteState extends ConsumerState<LesenSeite> {
     meldung(context, '«${a.name}» wird geladen …');
     try {
       final daten = await _cockpit.anlage(_mb, widget.kopf.id, a.id);
-      // Eigener Ordner im Cache; beim Abmelden und vom System geräumt.
-      final ordner = Directory('${(await getTemporaryDirectory()).path}/anlagen');
+      // Eigener Ordner im Cache; beim Abmelden (`vergessen`) und vom System geräumt.
+      final ordner = anlagenOrdner(await getTemporaryDirectory());
       await ordner.create(recursive: true);
       final name = a.name.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_').trim();
       final datei = File('${ordner.path}/${name.isEmpty ? 'Anlage' : name}');
