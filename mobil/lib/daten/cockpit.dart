@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../konfig.dart';
 import 'fehler.dart';
+import 'aufgaben_modelle.dart';
 import 'kalender_modelle.dart';
 import 'personen_modelle.dart';
 import 'modelle.dart';
@@ -289,6 +290,41 @@ class Cockpit {
           abfrage: {'limit': seite, 'cursor': weiter, 'q': suche.trim(), 'art': art?.wert},
         ),
       );
+
+  // ── Aufgaben (To Do) und Cockpit-Aufgaben ─────────────────────────────
+
+  Future<List<Aufgabenliste>> aufgabenlisten() async {
+    final l = await _anfrage<List<dynamic>>('GET', '/todo/lists');
+    return l.whereType<Map<String, dynamic>>().map(Aufgabenliste.fromJson).toList();
+  }
+
+  Future<Aufgabenliste> listeAnlegen(String name) async =>
+      Aufgabenliste.fromJson(await _anfrage<Map<String, dynamic>>('POST', '/todo/lists', rumpf: {'name': name}));
+
+  Future<void> listeUmbenennen(String id, String name) => _anfrage<dynamic>('PATCH', '/todo/lists/${_k(id)}', rumpf: {'name': name});
+
+  Future<void> listeLoeschen(String id) => _anfrage<dynamic>('DELETE', '/todo/lists/${_k(id)}');
+
+  Future<List<Aufgabe>> aufgaben(String listeId, {bool erledigte = false}) async {
+    final l = await _anfrage<List<dynamic>>('GET', '/todo/lists/${_k(listeId)}/tasks', abfrage: {'erledigte': erledigte ? 1 : null});
+    return l.whereType<Map<String, dynamic>>().map(Aufgabe.fromJson).toList();
+  }
+
+  Future<Aufgabe> aufgabeAnlegen(String listeId, Map<String, dynamic> eingabe) async => Aufgabe.fromJson(
+    await _anfrage<Map<String, dynamic>>('POST', '/todo/lists/${_k(listeId)}/tasks', rumpf: {'aufgabe': eingabe}),
+  );
+
+  /// Nur die Felder in [aenderung] (siehe `aufgabeEingabe`).
+  Future<Aufgabe> aufgabeAendern(String listeId, String id, Map<String, dynamic> aenderung) async => Aufgabe.fromJson(
+    await _anfrage<Map<String, dynamic>>('PATCH', '/todo/lists/${_k(listeId)}/tasks/${_k(id)}', rumpf: {'aufgabe': aenderung}),
+  );
+
+  Future<void> aufgabeLoeschen(String listeId, String id) => _anfrage<dynamic>('DELETE', '/todo/lists/${_k(listeId)}/tasks/${_k(id)}');
+
+  Future<List<CockpitAufgabe>> cockpitAufgaben() async {
+    final l = await _anfrage<List<dynamic>>('GET', '/cockpit-tasks');
+    return [for (final j in l.whereType<Map<String, dynamic>>()) ?CockpitAufgabe.fromJson(j)];
+  }
 }
 
 /// Die Datenquelle der angemeldeten Person; ohne Sitzung `null`.

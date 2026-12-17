@@ -2,8 +2,13 @@
 /// im Cockpit und `src/data/types.ts` des Desktopprogramms.
 ///
 /// Zeiten sind Schweizer Wandzeit ohne Versatz (`2026-12-14T09:00:00`), nie
-/// UTC. Darum hier als [DateTime] ohne Zeitzone (`DateTime(j, m, t, h, min)`):
-/// 09:00 bleibt 09:00, auch wenn das Telefon gerade in einer anderen Zone ist.
+/// UTC. Die App hält sie trotzdem als `DateTime.utc(j, m, t, h, min)`: Die
+/// Felder sind die Wandzeit, und weil UTC keine Sommerzeit kennt, hat jeder
+/// Tag 24 Stunden. Mit lokalem `DateTime` würde `add`/`difference` über die
+/// Umstellung um eine Stunde danebenliegen (ganztägig verschoben endet dann
+/// um 23:00 oder 01:00). 09:00 bleibt 09:00, auch wenn das Telefon gerade in
+/// einer anderen Zone ist. Werte aus Datums- und Zeitwahl oder `DateTime.now()`
+/// gehen darum durch [wandzeit].
 /// Ganztägige Termine enden um Mitternacht des Folgetags (Ende ausschliesslich).
 library;
 
@@ -11,13 +16,17 @@ import 'modelle.dart';
 
 String _s(Object? v) => v is String ? v : '';
 
+/// Uhrzeit auf dem Telefon (lokal) → Wandzeit wie in [wandzeitAus]: dieselben
+/// Felder, als UTC.
+DateTime wandzeit(DateTime t) => DateTime.utc(t.year, t.month, t.day, t.hour, t.minute);
+
 /// `2026-12-14T09:00:00` → Wandzeit. Ungültiges ergibt `null`.
 DateTime? wandzeitAus(Object? v) {
   if (v is! String) return null;
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})').firstMatch(v);
   if (m == null) return null;
   int g(int i) => int.parse(m.group(i)!);
-  return DateTime(g(1), g(2), g(3), g(4), g(5));
+  return DateTime.utc(g(1), g(2), g(3), g(4), g(5));
 }
 
 String _zwei(int n) => n.toString().padLeft(2, '0');

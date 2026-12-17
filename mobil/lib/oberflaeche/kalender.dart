@@ -183,8 +183,8 @@ class _KalenderSeiteState extends ConsumerState<KalenderSeite> {
     if (p == null) return;
     final jetzt = DateTime.now();
     // Nächste volle Stunde am gewählten Tag.
-    var beginn = DateTime(_fokus.year, _fokus.month, _fokus.day, gleicherTag(_fokus, jetzt) ? jetzt.hour + 1 : 9);
-    if (beginn.day != _fokus.day) beginn = DateTime(_fokus.year, _fokus.month, _fokus.day, 23);
+    var beginn = DateTime.utc(_fokus.year, _fokus.month, _fokus.day, gleicherTag(_fokus, jetzt) ? jetzt.hour + 1 : 9);
+    if (beginn.day != _fokus.day) beginn = DateTime.utc(_fokus.year, _fokus.month, _fokus.day, 23);
     final angelegt = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -597,7 +597,8 @@ class _TagesrasterState extends State<_Tagesraster> {
         if (!ganzerTag(x, widget.tag)) x,
     ];
     final platz = plaetze(zeit);
-    final jetzt = DateTime.now();
+    // Wandzeit wie die Termine, sonst vergleicht `y` Zeitpunkte statt Uhrzeiten.
+    final jetzt = wandzeit(DateTime.now());
 
     double y(DateTime z) {
       if (!z.isAfter(beginnTag)) return 0;

@@ -11,7 +11,8 @@ App-ID: `ch.babsy.mail.mobil` (Android und iOS). Android ab 8.0 (minSdk 26).
 ## Etappe 1 (dieser Stand)
 
 - Anmelden mit dem Babsy-Konto (Entra, PKCE, gleiche App-Registrierung
-  wie das Desktopprogramm), Abmelden beendet die Sitzung im Cockpit.
+  wie das Desktopprogramm), Abmelden beendet die Sitzung im Cockpit und
+  löscht Token, Cookies und Cache der Anmeldeseite und geöffnete Anlagen.
 - Posteingang und alle Ordner aller Postfächer, Filter (ungelesen,
   gekennzeichnet, mit Anlagen), Suche, Nachladen beim Scrollen.
 - Wischen: rechts gelesen/ungelesen, links archivieren (oder löschen,
@@ -45,7 +46,19 @@ App-ID: `ch.babsy.mail.mobil` (Android und iOS). Android ab 8.0 (minSdk 26).
   Personen aus dem Verzeichnis lassen sich zu den eigenen Kontakten
   übernehmen. Eigene Kontakte anlegen, bearbeiten, löschen.
 
-Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Aufgaben, Push-Benachrichtigungen, Offline-Ablage, signierte Builds für die
+## Aufgaben
+
+- Listen aus Microsoft To Do über das Cockpit; «Aufgaben» zuerst, dazu
+  «Gekennzeichnete E-Mail» und eigene Listen (anlegen, umbenennen,
+  löschen).
+- Abhaken, als wichtig markieren, wischen zum Löschen, unten schnell neue
+  Aufgaben tippen. Erledigte auf Wunsch einblenden.
+- Aufgabe öffnen: Titel, Fälligkeit, Erinnerung, Status, Notiz; gespeichert
+  wird beim Zurückgehen, nur was sich geändert hat.
+- Oben «Offen im Cockpit» (Bewilligungen u. a.), öffnet das Cockpit im
+  Browser.
+
+Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Push-Benachrichtigungen, Offline-Ablage, signierte Builds für die
 Stores.
 
 ## Sicherheit
@@ -55,6 +68,8 @@ Stores.
 - Die App spricht nur mit `cockpit.babsy.ch`: zum An- und Abmelden mit
   `/api/mobile/code` und `/api/mobile/logout`, sonst nur mit
   `/api/mailbox-client/…` (`erlaubterPfad` in `lib/daten/cockpit.dart`).
+- Keine Android-Sicherung und keine Übertragung auf ein neues Gerät
+  (`allowBackup="false"`, Regeln in `res/xml/`).
 - Mailtexte laufen in einer WebView **ohne JavaScript**, mit derselben CSP
   wie im Desktop (`mailCsp`); Bilder aus dem Netz erst nach «Laden». Links
   öffnen im Browser, `mailto:` im eigenen Verfassen, alles andere wird

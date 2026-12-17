@@ -38,7 +38,11 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze
+      # Schweizer Zeitzone, damit die Tests zur Sommerzeit etwas prüfen: In UTC
+      # hat jeder Tag 24 Stunden.
       - run: flutter test
+        env:
+          TZ: Europe/Zurich
 
   android:
     needs: pruefen

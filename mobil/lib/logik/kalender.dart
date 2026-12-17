@@ -6,11 +6,35 @@ import 'package:intl/intl.dart';
 
 import '../daten/kalender_modelle.dart';
 
-DateTime tagVon(DateTime t) => DateTime(t.year, t.month, t.day);
+/// Mitternacht des Tages als Wandzeit (`DateTime.utc`, siehe
+/// `kalender_modelle.dart`). Nimmt auch lokale Zeiten wie `DateTime.now()`
+/// oder die Datumswahl und gibt dann dieselben Felder als Wandzeit zurück.
+DateTime tagVon(DateTime t) => DateTime.utc(t.year, t.month, t.day);
 
-/// Tage über Kalenderdaten zählen, nicht über Stunden: Bei der Umstellung
-/// auf Sommerzeit hat ein Tag 23 Stunden.
-DateTime plusTage(DateTime t, int n) => DateTime(t.year, t.month, t.day + n, t.hour, t.minute);
+/// Tage über Kalenderdaten zählen, nicht über Stunden; Ergebnis als Wandzeit.
+DateTime plusTage(DateTime t, int n) => DateTime.utc(t.year, t.month, t.day + n, t.hour, t.minute);
+
+/// Ganze Kalendertage von [a] bis [b] (nur das Datum zählt).
+int tageZwischen(DateTime a, DateTime b) => tagVon(b).difference(tagVon(a)).inDays;
+
+/// Termin auf den Tag [tag] verschieben, wie in Outlook: Ganztägiges behält
+/// die Zahl der Tage, sonst bleiben Uhrzeit und Dauer (in Wandzeit).
+(DateTime, DateTime) aufTagVerschoben(DateTime beginn, DateTime ende, {required bool ganztaegig, required DateTime tag}) {
+  if (ganztaegig) {
+    final neu = tagVon(tag);
+    return (neu, plusTage(neu, tageZwischen(beginn, ende)));
+  }
+  final dauer = wandzeit(ende).difference(wandzeit(beginn));
+  final neu = DateTime.utc(tag.year, tag.month, tag.day, beginn.hour, beginn.minute);
+  return (neu, neu.add(dauer));
+}
+
+/// Beginnzeit ändern, die Dauer (in Wandzeit) bleibt.
+(DateTime, DateTime) aufZeitVerschoben(DateTime beginn, DateTime ende, {required int stunde, required int minute}) {
+  final dauer = wandzeit(ende).difference(wandzeit(beginn));
+  final neu = DateTime.utc(beginn.year, beginn.month, beginn.day, stunde, minute);
+  return (neu, neu.add(dauer));
+}
 
 /// Montag der Woche (wie im deutschen Kalender).
 DateTime wochenBeginn(DateTime t) => tagVon(plusTage(t, -(t.weekday - DateTime.monday)));
