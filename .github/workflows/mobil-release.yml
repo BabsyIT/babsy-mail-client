@@ -9,7 +9,8 @@ name: Mobil veröffentlichen (Android)
 # Das Release ist nie «Latest»: releases/latest gehört dem Desktop-Updater
 # (latest.json). Der Release-Schlüssel kommt nur aus den Secrets
 # ANDROID_KEYSTORE (PKCS12, base64) und ANDROID_KEYSTORE_PASSWORT und ist
-# nur im Bauschritt sichtbar.
+# nur im Bauschritt sichtbar. Danach gleicht sharepoint.yml die
+# SharePoint-Bibliothek ab (braucht #35 auf main).
 
 on:
   push:
@@ -101,3 +102,11 @@ jobs:
               --target "$GITHUB_SHA" --title "Babsy Mail Android $version ($LAUF)" \
               --notes "$notizen" --latest=false
           fi
+
+  # Neue APK auch in die SharePoint-Bibliothek (samt Anleitung).
+  sharepoint:
+    needs: android
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/sharepoint.yml
