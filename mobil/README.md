@@ -57,8 +57,8 @@ App-ID: `ch.babsy.mail.mobil` (Android und iOS). Android ab 8.0 (minSdk 26).
 - Oben «Offen im Cockpit» (Bewilligungen u. a.), öffnet das Cockpit im
   Browser.
 
-Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Push-Benachrichtigungen, Offline-Ablage, signierte Builds für die
-Stores.
+Noch nicht: Serien anlegen, Terminplanung (freie Zeiten), Push-Benachrichtigungen, Offline-Ablage. Kein Store: Android-Installation
+über den festen Download (siehe «Verteilen»), iPhone erst mit TestFlight.
 
 ## Sicherheit
 
@@ -84,6 +84,27 @@ flutter build apk --debug   # APK zum Ausprobieren
 
 Die CI (`.github/workflows/mobil.yml`) prüft, baut eine Debug-APK (als
 Artefakt am Lauf) und baut iOS ohne Signatur.
+
+## Verteilen (Android)
+
+Jeder Push auf `main`, der `mobil/` ändert, baut mit
+`.github/workflows/mobil-release.yml` eine signierte APK und legt sie ins
+Release `mobil-android` (nie «Latest», das gehört dem Desktop-Updater).
+Fester Link für die Mitarbeiterseite:
+
+https://github.com/BabsyIT/babsy-mail-client/releases/download/mobil-android/Babsy-Mail-Android.apk
+
+Die Versionsnummer (`versionCode`) ist die Laufnummer des Workflows, damit
+jede neue APK sich über die alte installieren lässt. Die App aktualisiert
+sich noch nicht selbst: Neue Fassung = Link erneut öffnen und installieren.
+
+Signiert wird mit dem Release-Schlüssel aus den Secrets
+`ANDROID_KEYSTORE` (PKCS12, base64, Alias `babsy-mail`) und
+`ANDROID_KEYSTORE_PASSWORT`. Es gibt keine Kopie ausserhalb der Secrets
+— geht er verloren, müssen alle die App einmal deinstallieren und neu
+installieren. Die Test-APKs (`mobil-test-N`) sind mit einem Debug-Schlüssel
+signiert; wer eine davon hat, muss sie vor der ersten echten APK
+deinstallieren.
 
 Material kommt aus dem Paket `material_ui`, Cupertino aus `cupertino_ui`
 (die alten `flutter/material.dart`-Importe sind seit Flutter 3.47 veraltet).

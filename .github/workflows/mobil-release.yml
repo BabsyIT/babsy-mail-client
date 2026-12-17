@@ -1,0 +1,103 @@
+name: Mobil veröffentlichen (Android)
+
+# Signierte APK der Telefon-App für die Mitarbeitenden. Läuft bei jedem
+# Push auf main, der mobil/ ändert, oder von Hand. Die APK landet unter
+# festem Namen im Release `mobil-android`, damit der Link auf der
+# SharePoint-Seite immer die neueste Fassung liefert:
+#   releases/download/mobil-android/Babsy-Mail-Android.apk
+#
+# Das Release ist nie «Latest»: releases/latest gehört dem Desktop-Updater
+# (latest.json). Der Release-Schlüssel kommt nur aus den Secrets
+# ANDROID_KEYSTORE (PKCS12, base64) und ANDROID_KEYSTORE_PASSWORT und ist
+# nur im Bauschritt sichtbar.
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobil/**', '.github/workflows/mobil-release.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: mobil
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+      # Ohne Schlüssel bricht der Lauf ab, statt still mit dem
+      # Debug-Schlüssel zu signieren: Eine so signierte APK liesse sich
+      # später nicht durch die echte ersetzen.
+      - name: APK bauen und signieren
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          BABSY_KEYSTORE_PASSWORT: ${{ secrets.ANDROID_KEYSTORE_PASSWORT }}
+          LAUF: ${{ github.run_number }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE" ] || [ -z "$BABSY_KEYSTORE_PASSWORT" ]; then
+            echo "::error::Secrets ANDROID_KEYSTORE und ANDROID_KEYSTORE_PASSWORT fehlen (siehe mobil/README.md, «Verteilen»)."
+            exit 1
+          fi
+          export BABSY_KEYSTORE="$RUNNER_TEMP/babsy-mail.p12"
+          trap 'rm -f "$BABSY_KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE" | base64 -d > "$BABSY_KEYSTORE"
+          # versionCode = Laufnummer: jede APK lässt sich über die alte installieren.
+          flutter build apk --release --build-number="$LAUF"
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/Babsy-Mail-Android.apk"
+
+      - name: Signatur prüfen
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$RUNNER_TEMP/Babsy-Mail-Android.apk" | tee "$RUNNER_TEMP/zertifikat.txt"
+          if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/zertifikat.txt"; then
+            echo "::error::Die APK ist mit dem Debug-Schlüssel signiert."
+            exit 1
+          fi
+
+      - name: Ins Release mobil-android legen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAUF: ${{ github.run_number }}
+        run: |
+          version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
+          fingerabdruck=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/zertifikat.txt" | head -1)
+          notizen=$(cat <<TEXT
+          Babsy Mail für Android, Fassung $version ($LAUF), Stand ${GITHUB_SHA::7}.
+
+          **Installieren:** [Babsy-Mail-Android.apk](https://github.com/$GITHUB_REPOSITORY/releases/download/mobil-android/Babsy-Mail-Android.apk) auf dem Telefon öffnen. Android fragt einmal, ob der Browser Apps installieren darf (*Einstellungen* → *Zulassen*). Erscheint «Von Play Protect blockiert»: *Weitere Details* → *Trotzdem installieren*.
+
+          Neue Fassung: denselben Link erneut öffnen und installieren, die Anmeldung bleibt.
+
+          Zertifikat (SHA-256): \`$fingerabdruck\`
+          TEXT
+          )
+          if gh release view mobil-android >/dev/null 2>&1; then
+            gh release upload mobil-android "$RUNNER_TEMP/Babsy-Mail-Android.apk" --clobber
+            gh release edit mobil-android --title "Babsy Mail Android $version ($LAUF)" --notes "$notizen" --latest=false
+          else
+            gh release create mobil-android "$RUNNER_TEMP/Babsy-Mail-Android.apk" \
+              --target "$GITHUB_SHA" --title "Babsy Mail Android $version ($LAUF)" \
+              --notes "$notizen" --latest=false
+          fi
