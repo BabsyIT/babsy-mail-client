@@ -20,6 +20,7 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ANLEITUNG, DATEIEN, anleitungDocx } from './anleitung.mjs'
+import { SEITE, seitenRumpf } from './seite.mjs'
 
 const GRAPH = 'https://graph.microsoft.com/v1.0'
 // Graph verlangt Stücke in Vielfachen von 320 KiB, höchstens 60 MiB.
@@ -124,6 +125,28 @@ async function versionSetzen(g, laufwerk, element, version) {
   return true
 }
 
+/**
+ * Die Unterseite neu schreiben: alte löschen, neu anlegen, veröffentlichen.
+ *
+ * Löschen statt ändern, weil Graph den Seiteninhalt (canvasLayout) nicht
+ * per PATCH ersetzt. Der Name bleibt gleich, also auch die Adresse.
+ * Scheitert es (etwa weil die Berechtigung für Seiten fehlt), bleiben die
+ * Dateien trotzdem gültig: nur eine Warnung, kein Abbruch.
+ */
+async function seiteSchreiben(g, siteId, rumpf) {
+  try {
+    const { value } = await g(`/sites/${siteId}/pages/microsoft.graph.sitePage?$select=id,name`)
+    for (const alt of value.filter((p) => p.name?.toLowerCase() === SEITE.toLowerCase())) {
+      await g(`/sites/${siteId}/pages/${alt.id}`, { method: 'DELETE' })
+    }
+    const neu = await g(`/sites/${siteId}/pages`, { method: 'POST', body: JSON.stringify(rumpf) })
+    await g(`/sites/${siteId}/pages/${neu.id}/microsoft.graph.sitePage/publish`, { method: 'POST' })
+    console.log(`Seite: ${neu.webUrl}`)
+  } catch (e) {
+    console.log(`::warning::Seite ${SEITE} nicht geschrieben: ${e.message}`)
+  }
+}
+
 async function main() {
   const repo = noetig('GITHUB_REPOSITORY')
   const ordner = noetig('SHAREPOINT_ORDNER')
@@ -176,6 +199,15 @@ async function main() {
   if (spalte) await versionSetzen(g, laufwerk, element, `${desktop} / ${android ?? '–'}`)
   else console.log('::notice::Die Bibliothek hat keine Textspalte «Version»; die Versionen stehen nur in der Anleitung.')
   console.log(`Anleitung: ${element.webUrl}`)
+  links[ANLEITUNG] = element.webUrl
+
+  let ordnerUrl
+  try {
+    ordnerUrl = (await g(`/drives/${laufwerk}/root:/${bibliothekPfad(ordner, '').replace(/\/$/, '')}?$select=webUrl`)).webUrl
+  } catch {
+    // Ohne Ordnerlink geht die Seite auch.
+  }
+  await seiteSchreiben(g, site.id, seitenRumpf({ desktop, android, stand: standText(), links, ordnerUrl }))
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

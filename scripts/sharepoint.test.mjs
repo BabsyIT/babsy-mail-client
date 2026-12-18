@@ -45,3 +45,26 @@ test('Anleitung: Versionen, Links, «folgt» ohne Android', async () => {
   assert.match(xml, /Babsy-Mail-Windows\.exe/)
   assert.match(xml, /Trotzdem ausführen/)
 })
+
+test('seitenRumpf: Links, Versionen und Kontakt auf der Unterseite', async () => {
+  const { seitenRumpf, SEITE } = await import('./seite.mjs')
+  const links = Object.fromEntries(DATEIEN.map((d) => [d.name, `https://x/${d.name}`]))
+  links['Babsy Mail installieren.docx'] = 'https://x/anleitung'
+  const r = seitenRumpf({ desktop: '0.7.1', android: '1.0.0 (12)', stand: '18.12.2026', links, ordnerUrl: 'https://x/ordner' })
+  assert.equal(r.name, SEITE)
+  assert.equal(r.titleArea.layout, 'colorBlock')
+  const html = r.canvasLayout.horizontalSections.flatMap((s) => s.columns.flatMap((c) => c.webparts.map((w) => w.innerHtml))).join('')
+  for (const d of DATEIEN) assert.ok(html.includes(`href="https://x/${d.name}"`), d.name)
+  assert.ok(html.includes('Computer 0.7.1 · Android 1.0.0 (12)'))
+  assert.ok(html.includes('href="https://x/anleitung"'))
+  assert.ok(html.includes('mailto:it@babsy.ch'))
+  assert.ok(!html.includes('hallo@'))
+})
+
+test('seitenRumpf: ohne Android und ohne Links kein kaputtes HTML', async () => {
+  const { seitenRumpf } = await import('./seite.mjs')
+  const r = seitenRumpf({ desktop: '0.7.1', stand: '18.12.2026', links: {} })
+  const html = JSON.stringify(r)
+  assert.ok(html.includes('Android folgt'))
+  assert.ok(!html.includes('href="undefined"'))
+})
