@@ -10,7 +10,7 @@
 // Umgebung `sharepoint`). Die App hat nur «Sites.Selected» und Schreibrecht
 // auf diese eine Website. Einrichtung: docs/sharepoint.md.
 //
-// Umgebung: SHAREPOINT_SITE (z. B. babsy.sharepoint.com:/sites/Intern),
+// Umgebung: SHAREPOINT_SITE (z. B. babsyadmin.sharepoint.com:/sites/Crew),
 // SHAREPOINT_ORDNER (Ordner in der Bibliothek, z. B. «Babsy Mail»),
 // optional SHAREPOINT_BIBLIOTHEK (sonst die Standardbibliothek),
 // AZURE_CLIENT_ID, AZURE_TENANT_ID, GH_TOKEN, GITHUB_REPOSITORY.
