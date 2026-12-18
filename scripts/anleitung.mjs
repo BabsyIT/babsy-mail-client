@@ -134,7 +134,7 @@ function fusszeile(stand) {
         width: { size: BREITE, type: WidthType.DXA }, columnWidths: [BREITE / 3, BREITE / 3, BREITE / 3], borders: OHNE,
         rows: [new TableRow({ children: [
           spalte('Verein Babsy', ['Weidenweg 28', '4303 Kaiseraugst']),
-          spalte('Kontakt', ['hallo@babsy.ch', 'www.babsy.ch']),
+          spalte('Kontakt', ['it@babsy.ch', 'www.babsy.ch']),
           spalte('Babsy Mail', [`Stand ${stand}`, 'Wird automatisch erzeugt']),
         ] })],
       }),
