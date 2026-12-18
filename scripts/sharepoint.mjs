@@ -10,7 +10,7 @@
 // Umgebung `sharepoint`). Die App hat nur «Sites.Selected» und Schreibrecht
 // auf diese eine Website. Einrichtung: docs/sharepoint.md.
 //
-// Umgebung: SHAREPOINT_SITE (z. B. babsy.sharepoint.com:/sites/Intern),
+// Umgebung: SHAREPOINT_SITE (z. B. babsyadmin.sharepoint.com:/sites/Crew),
 // SHAREPOINT_ORDNER (Ordner in der Bibliothek, z. B. «Babsy Mail»),
 // optional SHAREPOINT_BIBLIOTHEK (sonst die Standardbibliothek),
 // AZURE_CLIENT_ID, AZURE_TENANT_ID, GH_TOKEN, GITHUB_REPOSITORY.
@@ -95,7 +95,22 @@ function graph(token) {
   }
 }
 
+// Bis 4 MB lässt Graph eine Datei in einem Stück ersetzen.
+export const DIREKT_BIS = 4 * 1024 * 1024
+
 async function hochladen(g, laufwerk, ordner, name, inhalt) {
+  if (inhalt.length < DIREKT_BIS) {
+    // Kleine Dateien (die Anleitung) direkt ersetzen, ohne Hochlade-Sitzung:
+    // Bricht ein Lauf mitten in einer Sitzung ab, blockiert sie den Namen
+    // eine Weile (409 nameAlreadyExists) — so am 18.12.2026 nach einem 423,
+    // weil die Anleitung gerade offen war.
+    const element = await g(
+      `/drives/${laufwerk}/root:/${bibliothekPfad(ordner, name)}:/content?@microsoft.graph.conflictBehavior=replace`,
+      { method: 'PUT', body: inhalt, headers: { 'Content-Type': 'application/octet-stream' } },
+    )
+    console.log(`  ${name} (${(inhalt.length / 1048576).toFixed(1)} MB)`)
+    return element
+  }
   const sitzung = await g(`/drives/${laufwerk}/root:/${bibliothekPfad(ordner, name)}:/createUploadSession`, {
     method: 'POST',
     body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'replace' } }),
@@ -195,11 +210,22 @@ async function main() {
   }
 
   const docx = await anleitungDocx({ desktop, android, stand: standText(), links })
-  const element = await hochladen(g, laufwerk, ordner, ANLEITUNG, docx)
-  if (spalte) await versionSetzen(g, laufwerk, element, `${desktop} / ${android ?? '–'}`)
-  else console.log('::notice::Die Bibliothek hat keine Textspalte «Version»; die Versionen stehen nur in der Anleitung.')
-  console.log(`Anleitung: ${element.webUrl}`)
-  links[ANLEITUNG] = element.webUrl
+  // Ist die Anleitung gerade offen (423 resourceLocked), bleibt die alte
+  // stehen; Installer und Seite sollen trotzdem nachgeführt werden.
+  try {
+    const element = await hochladen(g, laufwerk, ordner, ANLEITUNG, docx)
+    if (spalte) await versionSetzen(g, laufwerk, element, `${desktop} / ${android ?? '–'}`)
+    else console.log('::notice::Die Bibliothek hat keine Textspalte «Version»; die Versionen stehen nur in der Anleitung.')
+    console.log(`Anleitung: ${element.webUrl}`)
+    links[ANLEITUNG] = element.webUrl
+  } catch (e) {
+    console.log(`::warning::Anleitung nicht ersetzt (offen in Word oder im Browser?): ${e.message}`)
+    try {
+      links[ANLEITUNG] = (await g(`/drives/${laufwerk}/root:/${bibliothekPfad(ordner, ANLEITUNG)}?$select=webUrl`)).webUrl
+    } catch {
+      // Dann ohne Link auf die Anleitung.
+    }
+  }
 
   let ordnerUrl
   try {
