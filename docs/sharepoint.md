@@ -72,12 +72,25 @@ Schritt 4 Admin im GitHub-Repo.
    | Name der GitHub-Umgebung | `sharepoint` |
    | Name | `github-sharepoint` (frei wählbar) |
 
-   Entra zeigt daraus *Aussteller* `https://token.actions.githubusercontent.com`,
-   *Antragstellerbezeichner*
-   `repo:BabsyIT/babsy-mail-client:environment:sharepoint` und
-   *Zielgruppe* `api://AzureADTokenExchange`. Genau so muss es stehen
-   (Gross-/Kleinschreibung zählt). **Keinen** geheimen Clientschlüssel
-   anlegen.
+   Das Repo verwendet **unveränderliche Subjekte** mit numerischen IDs
+   (`use_immutable_subject`). Fragt Entra danach:
+
+   | Feld | Eintrag |
+   |---|---|
+   | Organisations-ID | `187054951` |
+   | Repository-ID | `1492486062` |
+
+   Entra muss daraus diese Werte zeigen (sonst unter *Antragstellerbezeichner
+   bearbeiten* von Hand eintragen):
+
+   - *Aussteller* `https://token.actions.githubusercontent.com`
+   - *Antragstellerbezeichner*
+     `repo:BabsyIT@187054951/babsy-mail-client@1492486062:environment:sharepoint`
+   - *Zielgruppe* `api://AzureADTokenExchange`
+
+   Gross-/Kleinschreibung zählt. Prüfen lässt sich das Präfix mit
+   `gh api repos/BabsyIT/babsy-mail-client/actions/oidc/customization/sub`
+   (`sub_claim_prefix`). **Keinen** geheimen Clientschlüssel anlegen.
 
 ### 3. Der App die Website Crew freigeben
 
@@ -142,7 +155,7 @@ Danach einmal von Hand füllen: *Actions* → *SharePoint abgleichen* →
 
 | Meldung im Lauf | Ursache | Abhilfe |
 |---|---|---|
-| `Entra: invalid_client … AADSTS700213` / `AADSTS70021` | Verbundanmeldeinformation passt nicht | Schritt 2.4: Organisation, Repo, Entitätstyp *Umgebung*, Name `sharepoint` |
+| `Entra: invalid_client … AADSTS700213` / `AADSTS70021` | Verbundanmeldeinformation passt nicht | Schritt 2.4: Antragstellerbezeichner mit den numerischen IDs, Entitätstyp *Umgebung*, Name `sharepoint` |
 | `Entra: unauthorized_client … AADSTS700016` | Client-ID falsch oder andere Mandanten-ID | Variable `SHAREPOINT_CLIENT_ID`, Schritt 2.2 |
 | `Graph GET /sites/…: 403` | Website nicht freigegeben oder Zustimmung fehlt | Schritt 2.3 (grün *Gewährt*?) und Schritt 3 |
 | `Graph GET /sites/…: 404` | Website-Adresse falsch | `SHAREPOINT_SITE` = `babsyadmin.sharepoint.com:/sites/Crew` |
