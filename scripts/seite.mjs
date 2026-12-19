@@ -6,9 +6,13 @@
 // nicht in SharePoint: Dort wird er überschrieben.
 //
 // Farben kommen nicht aus der Seite (SharePoint lässt kein eigenes CSS zu),
-// sondern aus dem Design der Website: Titelbereich «Farbblock» und die
-// Abschnitts-Hervorhebungen nehmen die Hauptfarbe. Mit dem Babsy-Design
-// (docs/sharepoint.md) ist das Mint-600, Hellmint und Purpur.
+// sondern aus dem Design der Website: Die Abschnitts-Hervorhebungen nehmen
+// die Hauptfarbe. Mit dem Babsy-Design (docs/sharepoint.md) ist das Mint-600,
+// Hellmint und Purpur.
+//
+// Titelbereich schlicht statt «Farbblock»: Der Farbblock legte eine farbige
+// Fläche über ein Stockbild, das fand Stefan hässlich (19.12.2026). Statt
+// dessen zeigt die Seite das Programm selbst (docs/bilder/hauptfenster.png).
 
 import { ANLEITUNG, DATEIEN } from './anleitung.mjs'
 
@@ -26,6 +30,42 @@ const ID = {
   telefon: '3b8a2d61-6f0e-4c1d-9a51-0b1e7c2f4a03',
   hinweise: '3b8a2d61-6f0e-4c1d-9a51-0b1e7c2f4a04',
   hilfe: '3b8a2d61-6f0e-4c1d-9a51-0b1e7c2f4a05',
+  bild: '3b8a2d61-6f0e-4c1d-9a51-0b1e7c2f4a06',
+}
+
+/** Das Bild-Webpart von SharePoint; die Datei muss in der Website liegen. */
+export const BILD_WEBPART = 'd1d91016-032f-456d-98a4-721247c305e8'
+
+/**
+ * @param {{ pfad: string, siteId: string, webId: string, listId: string, uniqueId: string, breite: number, hoehe: number }} b
+ *   pfad: serverrelativ, z. B. /sites/Crew/Freigegebene Dokumente/Babsy Mail/Bilder/x.png
+ */
+export function bildWebpart(b) {
+  const ids = { siteid: b.siteId, webid: b.webId, listid: b.listId, uniqueid: b.uniqueId }
+  return {
+    id: ID.bild,
+    webPartType: BILD_WEBPART,
+    data: {
+      dataVersion: '1.9',
+      description: 'Babsy Mail auf dem Computer',
+      title: 'Image',
+      properties: {
+        imageSourceType: 2,
+        altText: 'Babsy Mail auf dem Computer: Ordner links, Mails in der Mitte, Lesebereich rechts',
+        overlayText: '',
+        ...ids,
+        imgWidth: b.breite,
+        imgHeight: b.hoehe,
+        fixAspectRatio: false,
+        captionText: 'So sieht Babsy Mail auf dem Computer aus (Beispieldaten).',
+        alignment: 'Center',
+      },
+      serverProcessedContent: {
+        imageSources: [{ key: 'imageSource', value: b.pfad }],
+        customMetadata: [{ key: 'imageSource', value: { ...ids, width: String(b.breite), height: String(b.hoehe) } }],
+      },
+    },
+  }
 }
 
 function liste(dateien, links) {
@@ -36,9 +76,9 @@ const text = (id, innerHtml) => ({ id, innerHtml })
 
 /**
  * Der Rumpf für POST /sites/{id}/pages.
- * @param {{ desktop: string, android?: string, stand: string, links: Record<string, string>, ordnerUrl?: string }} a
+ * @param {{ desktop: string, android?: string, stand: string, links: Record<string, string>, ordnerUrl?: string, bild?: Parameters<typeof bildWebpart>[0] }} a
  */
-export function seitenRumpf({ desktop, android, stand, links, ordnerUrl }) {
+export function seitenRumpf({ desktop, android, stand, links, ordnerUrl, bild }) {
   const computer = DATEIEN.filter((d) => d.art === 'desktop')
   const telefon = DATEIEN.filter((d) => d.art === 'android')
   const anleitung = links[ANLEITUNG]
@@ -51,7 +91,7 @@ export function seitenRumpf({ desktop, android, stand, links, ordnerUrl }) {
     showComments: false,
     showRecommendedPages: false,
     titleArea: {
-      layout: 'colorBlock',
+      layout: 'plain',
       textAlignment: 'left',
       showAuthor: false,
       showPublishedDate: false,
@@ -71,6 +111,10 @@ export function seitenRumpf({ desktop, android, stand, links, ordnerUrl }) {
             `<p>Bitte zuerst die ${link(anleitung, 'Anleitung «Babsy Mail installieren»')} lesen: Windows, Mac und ` +
             'Android warnen beim ersten Öffnen, weil Babsy Mail nicht aus einem App-Store kommt. Das ist erwartet.</p>')] }],
         },
+        // Ohne Bild (Hochladen gescheitert) einfach ohne diesen Abschnitt.
+        ...(bild
+          ? [{ id: '5', layout: 'oneColumn', emphasis: 'none', columns: [{ id: '1', width: 12, webparts: [bildWebpart(bild)] }] }]
+          : []),
         {
           id: '2', layout: 'twoColumns', emphasis: 'soft',
           columns: [

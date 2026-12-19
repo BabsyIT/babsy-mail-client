@@ -162,6 +162,33 @@ async function seiteSchreiben(g, siteId, rumpf) {
   }
 }
 
+// Die Aufnahme des Hauptfensters aus der Doku (Beispieldaten, kein echtes
+// Postfach). Bei jedem Lauf neu hochgeladen und in die Seite gesetzt: Die
+// Seite wird jedes Mal neu erzeugt, das Bild muss also immer mitkommen.
+export const BILD = { quelle: 'docs/bilder/hauptfenster.png', name: 'babsy-mail-computer.png', breite: 2880, hoehe: 1800 }
+
+/** Lädt das Bild in «<Ordner>/Bilder»; null, wenn es nicht geht (Seite dann ohne Bild). */
+async function bildHochladen(g, laufwerk, ordner) {
+  try {
+    const pfad = new URL(`../${BILD.quelle}`, import.meta.url)
+    const element = await hochladen(g, laufwerk, `${ordner}/Bilder`, BILD.name, readFileSync(pfad))
+    const mitIds = await g(`/drives/${laufwerk}/items/${element.id}?$select=webUrl,sharepointIds`)
+    const s = mitIds.sharepointIds
+    return {
+      pfad: decodeURIComponent(new URL(mitIds.webUrl).pathname),
+      siteId: s.siteId,
+      webId: s.webId,
+      listId: s.listId,
+      uniqueId: s.listItemUniqueId,
+      breite: BILD.breite,
+      hoehe: BILD.hoehe,
+    }
+  } catch (e) {
+    console.log(`::warning::Bild nicht hochgeladen, Seite ohne Bild: ${e.message}`)
+    return null
+  }
+}
+
 async function main() {
   const repo = noetig('GITHUB_REPOSITORY')
   const ordner = noetig('SHAREPOINT_ORDNER')
@@ -233,7 +260,8 @@ async function main() {
   } catch {
     // Ohne Ordnerlink geht die Seite auch.
   }
-  await seiteSchreiben(g, site.id, seitenRumpf({ desktop, android, stand: standText(), links, ordnerUrl }))
+  const bild = await bildHochladen(g, laufwerk, ordner)
+  await seiteSchreiben(g, site.id, seitenRumpf({ desktop, android, stand: standText(), links, ordnerUrl, bild }))
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
