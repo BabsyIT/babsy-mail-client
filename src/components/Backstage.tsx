@@ -41,6 +41,8 @@ interface Props {
   version: string
   /** Nur im Desktopprogramm. Gibt eine Meldung zurück. */
   onUpdatesSuchen?: () => Promise<string>
+  /** Mac: Updates kommen über den App Store, das Programm sucht nicht selbst. */
+  updatesUeberAppStore?: boolean
   /** Die gewählte Nachricht drucken — fehlt ohne Auswahl. */
   onDrucken?: () => void
   onSignaturen: () => void
@@ -72,6 +74,7 @@ export function Backstage({
   onHinweiseOhneInhalt,
   version,
   onUpdatesSuchen,
+  updatesUeberAppStore,
   onDrucken,
   onSignaturen,
   onQuickSteps,
@@ -169,7 +172,12 @@ export function Backstage({
               </button>
               <div>
                 <h2>Babsy Mail-Updates</h2>
-                <p>Version {version}. Updates werden automatisch gesucht und nach Ihrer Bestätigung installiert.</p>
+                <p>
+                  Version {version}.{' '}
+                  {updatesUeberAppStore
+                    ? 'Updates kommen über den Mac App Store.'
+                    : 'Updates werden automatisch gesucht und nach Ihrer Bestätigung installiert.'}
+                </p>
                 {updateText && <p className="bs-postfach">{updateText}</p>}
               </div>
             </div>

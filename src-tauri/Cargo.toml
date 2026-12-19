@@ -31,8 +31,14 @@ getrandom = "0.2"
 url = "2"
 chacha20poly1305 = "0.10"
 tauri-plugin-notification = "2"
-tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+# Eigene Updates aus GitHub-Releases nur unter Windows und Linux. Auf dem Mac
+# kommt Babsy Mail aus dem App Store (Entscheid Stefan 15.12.2026), und Apple
+# lässt dort keinen eigenen Update-Weg zu -- deshalb fehlt das Plugin auf
+# macOS ganz, nicht nur ausgeschaltet.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-updater = "2"
 
 [profile.release]
 codegen-units = 1

@@ -6,3 +6,7 @@ src-tauri/gen/
 .DS_Store
 .env
 .env.local
+
+# Mac App Store: erzeugt release.yml aus der Vorlage bzw. dem Secret
+src-tauri/macos/AppStore.entitlements
+src-tauri/macos/embedded.provisionprofile

@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "selbst-update",
+  "description": "Nur Windows und Linux, nur das Hauptfenster: Updates von GitHub suchen, laden, installieren und neu starten. Auf dem Mac kommen Updates über den App Store; dort fehlt das Update-Plugin ganz (Apple verbietet eigene Update-Wege).",
+  "platforms": [
+    "linux",
+    "windows"
+  ],
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "updater:default",
+    "process:allow-restart"
+  ]
+}
