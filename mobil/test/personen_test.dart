@@ -117,6 +117,22 @@ void main() {
       }
     });
 
+    test('Mehr Treffer: neues Feld «mehr», sonst Cursor oder Anzahl', () {
+      Verzeichnisseite s(Map<String, dynamic> j) => Verzeichnisseite.fromJson({'erlaubt': true, ...j});
+      final viele = [for (var i = 0; i < 21; i++) {'id': '$i', 'arten': ['parent']}];
+      // Neueres Cockpit: Suchtreffer ohne Cursor, «mehr» sagt es.
+      expect(s({'personen': [], 'weiter': null, 'mehr': true, 'familien': true}).mehr, isTrue);
+      expect(s({'familien': false}).familien, isFalse);
+      expect(mehrTreffer(s({'personen': [], 'weiter': null, 'mehr': true})), isTrue);
+      expect(mehrTreffer(s({'personen': viele, 'weiter': 'x', 'mehr': false})), isFalse);
+      // Älteres Cockpit ohne «mehr»: wie bisher.
+      expect(s({}).mehr, isNull);
+      expect(s({}).familien, isNull);
+      expect(mehrTreffer(s({'personen': [], 'weiter': 'x'})), isTrue);
+      expect(mehrTreffer(s({'personen': viele})), isTrue);
+      expect(mehrTreffer(s({'personen': viele.take(3).toList()})), isFalse);
+    });
+
     test('Anzeige: gedeckelt oder ohne Geschützte', () {
       final viele = [for (var i = 0; i < 30; i++) person('$i', i.isEven ? ['parent'] : ['staff'])];
       final gesucht = verzeichnisAnzeige(viele, verzeichnisplan('abc', null));

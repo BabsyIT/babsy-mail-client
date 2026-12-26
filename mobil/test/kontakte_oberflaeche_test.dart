@@ -15,8 +15,11 @@ import 'package:material_ui/material_ui.dart';
 const ich = Postfach(address: 'ich@babsy.ch', name: 'Ich', canSendAs: true, eigenes: true);
 
 class FalschesCockpit extends Cockpit {
-  FalschesCockpit({this.erlaubt = true, this.personen}) : super('t', () {});
+  FalschesCockpit({this.erlaubt = true, this.personen, this.neueApi = false}) : super('t', () {});
   final bool erlaubt;
+
+  /// Wie das Cockpit mit Schutz der Familien: Suchtreffer ohne Cursor, dafür `mehr`.
+  final bool neueApi;
 
   /// Antwort des Verzeichnisses; ohne: nur Ben Meier.
   final List<Map<String, dynamic>> Function(String suche, Verzeichnisart? art)? personen;
@@ -45,6 +48,16 @@ class FalschesCockpit extends Cockpit {
           {'id': 'p', 'name': 'Ben Meier', 'email': 'ben@babsy.ch', 'funktion': 'Leitung', 'arten': ['staff']},
         ];
     final ab = weiter == null ? 0 : int.parse(weiter);
+    if (neueApi && seite <= 20) {
+      return Verzeichnisseite.fromJson({
+        'erlaubt': erlaubt,
+        'familien': true,
+        'personen': alle.take(seite).toList(),
+        'weiter': null,
+        'gesamt': alle.length,
+        'mehr': alle.length > seite,
+      });
+    }
     return Verzeichnisseite.fromJson({
       'erlaubt': erlaubt,
       'personen': erlaubt ? alle.skip(ab).take(seite).toList() : [],
@@ -231,6 +244,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Suche verfeinern'), findsOneWidget);
       expect(c.anfragen.where((a) => a.weiter != null), isEmpty);
+    });
+
+    testWidgets('Neueres Cockpit: «mehr» ohne Cursor zeigt den Hinweis', (tester) async {
+      groesse(tester);
+      final c = FalschesCockpit(personen: familien, neueApi: true);
+      await tester.pumpWidget(app(const KontakteSeite(), c));
+      await tester.pumpAndSettle();
+      await zumVerzeichnis(tester);
+      await suchen(tester, 'eva');
+      expect(c.anfragen.last, (suche: 'eva', art: null, weiter: null, seite: 20));
+      await tester.drag(find.byType(ListView), const Offset(0, -5000));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Mehr als 20 Treffer'), findsOneWidget);
     });
 
     testWidgets('Mitarbeitende blättern weiter', (tester) async {

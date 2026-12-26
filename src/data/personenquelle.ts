@@ -8,8 +8,12 @@ import type {
   Kontakt,
   KontaktEingabe,
   Kontaktordner,
-  Verzeichnis,
+  Verzeichnisabfrage,
+  Verzeichnisperson,
+  Verzeichnisseite,
 } from './types.ts'
+import { geschuetzt, sucheReicht, VERZEICHNIS_HOECHSTENS, VERZEICHNIS_SEITE } from '../lib/verzeichnis.ts'
+import { passt } from '../lib/personen.ts'
 
 /**
  * Personen und Aufgaben — aus dem Cockpit (`/api/mailbox-client/contacts…`,
@@ -32,7 +36,8 @@ export interface PersonenQuelle {
   aufgabeAendern(listeId: string, id: string, e: AufgabeEingabe): Promise<Aufgabe>
   aufgabeLoeschen(listeId: string, id: string): Promise<void>
 
-  verzeichnis(): Promise<Verzeichnis>
+  /** Eine Seite oder Suche im Babsy-Verzeichnis (src/lib/verzeichnis.ts fasst sie zusammen). */
+  verzeichnisSeite(a: Verzeichnisabfrage): Promise<Verzeichnisseite>
   cockpitAufgaben(): Promise<CockpitAufgabe[]>
   /** Cockpit-Benutzer — die Adressen, die das Cockpit fürs «An»-Feld anbietet. */
   benutzer(): Promise<{ name: string; email: string }[]>
@@ -84,8 +89,20 @@ export class CockpitPersonen implements PersonenQuelle {
     await this.cockpit.anfrage('DELETE', `/todo/lists/${id(listeId)}/tasks/${id(aufgabeId)}`)
   }
 
-  verzeichnis() {
-    return this.cockpit.anfrage<Verzeichnis>('GET', '/directory')
+  async verzeichnisSeite(a: Verzeichnisabfrage) {
+    const s = await this.cockpit.anfrage<Partial<Verzeichnisseite>>('GET', '/directory', {
+      q: a.q?.trim() || undefined,
+      art: a.art,
+      limit: a.limit,
+      cursor: a.cursor || undefined,
+    })
+    return {
+      ...s,
+      erlaubt: s.erlaubt === true,
+      personen: Array.isArray(s.personen) ? s.personen : [],
+      weiter: typeof s.weiter === 'string' && s.weiter ? s.weiter : null,
+      gesamt: typeof s.gesamt === 'number' ? s.gesamt : Array.isArray(s.personen) ? s.personen.length : 0,
+    }
   }
   cockpitAufgaben() {
     return this.cockpit.anfrage<CockpitAufgabe[]>('GET', '/cockpit-tasks')
@@ -297,23 +314,35 @@ export class Beispielpersonen implements PersonenQuelle {
     this.aufgabenListe = this.aufgabenListe.filter((a) => !(a.listeId === listeId && a.id === aufgabeId))
   }
 
-  async verzeichnis(): Promise<Verzeichnis> {
+  /** Wie das Cockpit: Eltern und Babysitter nur als Suchtreffer ab drei Zeichen, höchstens zwanzig. */
+  async verzeichnisSeite(a: Verzeichnisabfrage): Promise<Verzeichnisseite> {
     await warte()
-    const p = (nr: number, name: string, email: string, arten: Verzeichnis['personen'][number]['arten'], mehr = {}) => {
+    const p = (nr: number, name: string, email: string, arten: Verzeichnisperson['arten'], mehr = {}): Verzeichnisperson => {
       const [vorname, ...rest] = name.split(' ')
       return { id: `p${nr}`, name, vorname, nachname: rest.join(' '), email, telefon: '', mobil: '', funktion: '', abteilung: '', arten, ...mehr }
     }
-    return {
-      erlaubt: true,
-      personen: [
-        p(1, 'Max Muster', 'max.muster@babsy.ch', ['staff'], { funktion: 'Geschäftsstelle', telefon: '061 811 00 01' }),
-        p(2, 'Anna Keller', 'anna.keller@babsy.ch', ['staff'], { funktion: 'Vermittlung', mobil: '079 123 45 67' }),
-        p(3, 'Lea Brunner', 'lea.brunner@example.ch', ['babysitter'], { mobil: '077 444 55 66' }),
-        p(4, 'Familie Huber', 'huber.familie@example.ch', ['parent'], { telefon: '061 811 77 88' }),
-        p(5, 'Nina Weber', 'nina.weber@babsy.ch', ['staff', 'parent'], { funktion: 'Buchhaltung' }),
-        p(6, 'Jonas Graf', 'jonas.graf@example.ch', ['babysitter']),
-      ],
+    const alle = [
+      p(1, 'Max Muster', 'max.muster@babsy.ch', ['staff'], { funktion: 'Geschäftsstelle', telefon: '061 811 00 01' }),
+      p(2, 'Anna Keller', 'anna.keller@babsy.ch', ['staff'], { funktion: 'Vermittlung', mobil: '079 123 45 67' }),
+      p(3, 'Lea Brunner', 'lea.brunner@example.ch', ['babysitter'], { mobil: '077 444 55 66' }),
+      p(4, 'Familie Huber', 'huber.familie@example.ch', ['parent'], { telefon: '061 811 77 88' }),
+      p(5, 'Nina Weber', 'nina.weber@babsy.ch', ['staff', 'parent'], { funktion: 'Buchhaltung' }),
+      p(6, 'Jonas Graf', 'jonas.graf@example.ch', ['babysitter']),
+    ]
+    const q = a.q?.trim() ?? ''
+    const mitFamilien = sucheReicht(q)
+    const leer = { erlaubt: true, familien: true, personen: [], weiter: null, gesamt: 0, mehr: false }
+    if (!mitFamilien && (a.art === 'parent' || a.art === 'babysitter')) return leer
+    const treffer = alle.filter(
+      (x) => (!a.art || x.arten.includes(a.art)) && (mitFamilien || !geschuetzt(x)) && passt(q, x.name, x.email, x.funktion, x.abteilung),
+    )
+    const limit = Math.min(a.limit ?? VERZEICHNIS_SEITE, VERZEICHNIS_SEITE)
+    if (mitFamilien && a.art !== 'staff' && a.art !== 'contact') {
+      const seite = treffer.slice(0, Math.min(limit, VERZEICHNIS_HOECHSTENS))
+      return { ...leer, personen: seite, gesamt: treffer.length, mehr: treffer.length > seite.length }
     }
+    const ab = Number(a.cursor ?? 0) || 0
+    return { ...leer, personen: treffer.slice(ab, ab + limit), weiter: ab + limit < treffer.length ? String(ab + limit) : null, gesamt: treffer.length }
   }
   async cockpitAufgaben() {
     await warte()

@@ -18,6 +18,7 @@ import { useState } from 'react'
 import type { Anschrift, Kontakt, Mailbox, Verzeichnisart, Verzeichnisperson } from '../../data/types.ts'
 import { ausWandzeit, datumLang } from '../../lib/kalender.ts'
 import { nachBuchstaben, VERZEICHNISARTEN } from '../../lib/personen.ts'
+import { VERZEICHNIS_MINDESTSUCHE } from '../../lib/verzeichnis.ts'
 import { eintragId, eintragName, type Personeneintrag, type PersonenZustand } from './usePersonen.ts'
 
 interface Props {
@@ -67,8 +68,17 @@ export function Personenansicht({ p, postfaecher, ordnerbereichZu, onMail, onBes
               ))}
             </div>
           ))}
-          {!p.laedt && !p.fehler && !gruppen.length && (
-            <p className="pers-leer">{p.suche ? 'Keine Treffer.' : 'In diesem Ordner sind keine Kontakte.'}</p>
+          {p.sucheNoetig ? (
+            <p className="pers-leer">Zum Anzeigen suchen — mindestens {VERZEICHNIS_MINDESTSUCHE} Zeichen.</p>
+          ) : (
+            !p.laedt &&
+            !p.fehler &&
+            !gruppen.length && <p className="pers-leer">{p.suche ? 'Keine Treffer.' : 'In diesem Ordner sind keine Kontakte.'}</p>
+          )}
+          {p.mehrTreffer && (
+            <p className="pers-leer" role="status">
+              Mehr Treffer – Suche verfeinern.
+            </p>
           )}
         </div>
       </section>
@@ -161,22 +171,29 @@ function Personenordner({ p, postfaecher }: { p: PersonenZustand; postfaecher: M
       {p.verzeichnis?.erlaubt && (
         <>
           <div className="kl-titel">Babsy-Verzeichnis</div>
-          {(['alle', 'staff', 'babysitter', 'parent', 'contact'] as (Verzeichnisart | 'alle')[]).map((f) => {
-            const aktiv = a?.art === 'verzeichnis' && a.filter === f
-            const anzahl = (p.verzeichnis?.personen ?? []).filter((x) => f === 'alle' || x.arten.includes(f)).length
-            return (
-              <button
-                key={f}
-                type="button"
-                className={`po-ordner ${aktiv ? 'aktiv' : ''}`}
-                aria-current={aktiv || undefined}
-                onClick={() => p.waehle({ art: 'verzeichnis', filter: f })}
-              >
-                {f === 'alle' ? 'Alle Personen' : VERZEICHNISARTEN[f]}
-                <span className="po-zahl">{anzahl}</span>
-              </button>
-            )
-          })}
+          {(['alle', 'staff', 'babysitter', 'parent', 'contact'] as (Verzeichnisart | 'alle')[])
+            // Eltern und Babysitter nur mit ausdrücklichem Recht im Cockpit.
+            .filter((f) => p.familienOrdner || (f !== 'babysitter' && f !== 'parent'))
+            .map((f) => {
+              const aktiv = a?.art === 'verzeichnis' && a.filter === f
+              // Gezählt wird nur, was vorgeladen ist: Mitarbeitende und weitere
+              // Kontakte. Wie viele Eltern und Babysitter es gibt, weiss das
+              // Programm nicht, und «Alle» wäre ohne sie eine falsche Zahl.
+              const anzahl =
+                f === 'staff' || f === 'contact' ? (p.verzeichnis?.personen ?? []).filter((x) => x.arten.includes(f)).length : null
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  className={`po-ordner ${aktiv ? 'aktiv' : ''}`}
+                  aria-current={aktiv || undefined}
+                  onClick={() => p.waehle({ art: 'verzeichnis', filter: f })}
+                >
+                  {f === 'alle' ? 'Alle Personen' : VERZEICHNISARTEN[f]}
+                  {anzahl !== null && <span className="po-zahl">{anzahl}</span>}
+                </button>
+              )
+            })}
         </>
       )}
     </aside>
