@@ -197,6 +197,15 @@ export function adressbuch(
   return [...je.values()].sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }))
 }
 
+/** Zwei Adresslisten vereint, jede Adresse einmal — die erste gewinnt, sortiert nach Name. */
+export function adressenVereinen(a: Adressbucheintrag[], b: Adressbucheintrag[]): Adressbucheintrag[] {
+  if (!b.length) return a
+  const da = new Set(a.map((e) => e.adresse.trim().toLowerCase()))
+  const neu = b.filter((e) => !da.has(e.adresse.trim().toLowerCase()))
+  if (!neu.length) return a
+  return [...a, ...neu].sort((x, y) => x.name.localeCompare(y.name, 'de', { sensitivity: 'base' }))
+}
+
 /**
  * Vorschläge für ein Adressfeld. Treffer am Wortanfang kommen vor Treffern
  * mitten im Wort — «an» soll zuerst Anna zeigen, nicht Johanna.

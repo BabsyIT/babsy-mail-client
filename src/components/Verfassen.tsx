@@ -34,11 +34,12 @@ import {
   TextItalic20Regular,
   TextUnderline20Regular,
 } from '@fluentui/react-icons'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EntwurfArt, EntwurfDaten, MailQuelle } from '../data/quelle.ts'
 import type { Mailbox } from '../data/types.ts'
 import type { AdressbuchLader } from '../data/adressbuch.ts'
-import { namenPruefen, type Adressbucheintrag } from '../lib/personen.ts'
+import { adressenVereinen, namenPruefen, type Adressbucheintrag } from '../lib/personen.ts'
+import { sucheReicht, VERZEICHNIS_VERZOEGERUNG_MS } from '../lib/verzeichnis.ts'
 import { istLokal, lokaleId, lokalerEntwurf } from '../lib/offline.ts'
 import { Offline } from '../data/cockpit.ts'
 import { postausgang } from '../data/postausgang.ts'
@@ -146,10 +147,30 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
     }
   }, [adressbuch, eigenesPostfach])
 
+  // Eltern und Babysitter sind nicht vorgeladen: Beim Tippen (ab drei Zeichen,
+  // kurz verzögert) fragt das Adressbuch das Cockpit und legt die Treffer dazu.
+  const [gesucht, setGesucht] = useState<Adressbucheintrag[]>([])
+  const suchUhr = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const nachschlagen = useCallback(
+    (text: string) => {
+      if (suchUhr.current) clearTimeout(suchUhr.current)
+      if (!adressbuch || text.includes('@') || !sucheReicht(text)) return
+      suchUhr.current = setTimeout(() => {
+        adressbuch.suchen(text).then(
+          (neu) => neu.length && setGesucht((alt) => adressenVereinen(alt, neu)),
+          () => {},
+        )
+      }, VERZEICHNIS_VERZOEGERUNG_MS)
+    },
+    [adressbuch],
+  )
+  useEffect(() => () => void (suchUhr.current && clearTimeout(suchUhr.current)), [])
+  const alleAdressen = useMemo(() => adressenVereinen(buch, gesucht), [buch, gesucht])
+
   /** «Namen überprüfen» wie Outlook: Namen ohne @ zu Adressen auflösen. */
   const namenUeberpruefen = () => {
-    const a = namenPruefen(an, buch)
-    const c = namenPruefen(cc, buch)
+    const a = namenPruefen(an, alleAdressen)
+    const c = namenPruefen(cc, alleAdressen)
     if (a.feld !== an || c.feld !== cc) aendern()
     setAn(a.feld)
     setCc(c.feld)
@@ -547,13 +568,13 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
               <button type="button" className="vf-label" onClick={() => adressbuch && setBuchOffen(true)}>
                 An
               </button>
-              <Adressfeld ref={anRef} wert={an} onWert={(v) => (aendern(), setAn(v))} buch={buch} label="An" />
+              <Adressfeld ref={anRef} wert={an} onWert={(v) => (aendern(), setAn(v))} buch={alleAdressen} onTippen={nachschlagen} label="An" />
             </div>
             <div className="vf-feld">
               <button type="button" className="vf-label" onClick={() => adressbuch && setBuchOffen(true)}>
                 Cc
               </button>
-              <Adressfeld wert={cc} onWert={(v) => (aendern(), setCc(v))} buch={buch} label="Cc" />
+              <Adressfeld wert={cc} onWert={(v) => (aendern(), setCc(v))} buch={alleAdressen} onTippen={nachschlagen} label="Cc" />
             </div>
           </div>
         </div>
@@ -623,7 +644,8 @@ export function Verfassen({ quelle, entwurf, postfaecher, onGesendet, onSchliess
       )}
       {buchOffen && (
         <Adressbuch
-          buch={buch}
+          buch={alleAdressen}
+          onSuche={nachschlagen}
           an={an}
           cc={cc}
           onFertig={(neuAn, neuCc) => {

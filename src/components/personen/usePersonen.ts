@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { PersonenQuelle } from '../../data/personenquelle.ts'
-import type { Kontakt, KontaktEingabe, Kontaktordner, Mailbox, Verzeichnis, Verzeichnisart, Verzeichnisperson } from '../../data/types.ts'
+import type { Kontakt, KontaktEingabe, Kontaktordner, Mailbox, Verzeichnisart, Verzeichnisperson } from '../../data/types.ts'
 import { useGemerkt } from '../../lib/einstellungen.ts'
 import { ablagename, eingabeAusKontakt, eingabeAusVerzeichnis, kontaktPasst, leererKontakt, passt } from '../../lib/personen.ts'
+import {
+  familienOrdner,
+  familienSuche,
+  sucheReicht,
+  VERZEICHNIS_VERZOEGERUNG_MS,
+  verzeichnisSuchen,
+  verzeichnisVorladen,
+  zusammenfuehren,
+  type Verzeichnisvorrat,
+} from '../../lib/verzeichnis.ts'
 
 /** Was links gewählt ist: ein Kontaktordner eines Postfachs oder ein Teil des Verzeichnisses. */
 export type Personenauswahl =
@@ -42,7 +52,15 @@ export function usePersonen({
   const [gemerkt, setGemerkt] = useGemerkt<Personenauswahl | null>('personen.auswahl', null)
   const [ordnerJe, setOrdnerJe] = useState<Record<string, Kontaktordner[] | string>>({})
   const [kontakte, setKontakte] = useState<Kontakt[]>([])
-  const [verzeichnis, setVerzeichnis] = useState<Verzeichnis | null>(null)
+  const [verzeichnis, setVerzeichnis] = useState<Verzeichnisvorrat | null>(null)
+  // Suchtreffer aus dem Cockpit, mit dem Schlüssel der Suche, zu der sie gehören.
+  const [treffer, setTreffer] = useState<{
+    schluessel: string
+    personen: Verzeichnisperson[]
+    mehr: boolean
+    fehler: string | null
+  } | null>(null)
+  const [sucht, setSucht] = useState(false)
   const [fehler, setFehler] = useState<string | null>(null)
   const [laedt, setLaedt] = useState(false)
   const [suche, setSuche] = useState('')
@@ -51,10 +69,17 @@ export function usePersonen({
   const [stand, setStand] = useState(0)
   const neuLaden = useCallback(() => setStand((s) => s + 1), [])
 
-  // Gemerkte Wahl nur, solange es das Postfach noch gibt.
-  const auswahl: Personenauswahl | null =
-    gemerkt && (gemerkt.art === 'verzeichnis' || postfaecher.some((b) => b.address === gemerkt.mailbox))
-      ? gemerkt
+  // Gemerkte Wahl nur, solange es das Postfach noch gibt — und «Eltern» oder
+  // «Babysitter» nur, solange das Cockpit diese Ordner erlaubt.
+  const gemerktGilt =
+    gemerkt &&
+    (gemerkt.art === 'verzeichnis'
+      ? (gemerkt.filter !== 'parent' && gemerkt.filter !== 'babysitter') || !verzeichnis || familienOrdner(verzeichnis)
+      : postfaecher.some((b) => b.address === gemerkt.mailbox))
+  const auswahl: Personenauswahl | null = gemerktGilt
+    ? gemerkt
+    : gemerkt?.art === 'verzeichnis'
+      ? { art: 'verzeichnis', filter: 'alle' }
       : eigenes
         ? { art: 'kontakte', mailbox: eigenes.address, ordnerId: '' }
         : null
@@ -69,9 +94,11 @@ export function usePersonen({
         (e) => lebt && setOrdnerJe((x) => ({ ...x, [b.address]: e instanceof Error ? e.message : String(e) })),
       )
     }
-    quelle.verzeichnis().then(
+    // Nur Mitarbeitende und weitere Kontakte, seitenweise — Eltern und
+    // Babysitter kommen als Suchtreffer (src/lib/verzeichnis.ts).
+    verzeichnisVorladen((a) => quelle.verzeichnisSeite(a)).then(
       (v) => lebt && setVerzeichnis(v),
-      () => lebt && setVerzeichnis({ erlaubt: false, personen: [] }),
+      () => lebt && setVerzeichnis({ erlaubt: false, familien: false, personen: [] }),
     )
     return () => {
       lebt = false
@@ -104,16 +131,62 @@ export function usePersonen({
     }
   }, [bereit, aktiv, kontaktSchluessel, quelle, stand])
 
+  // Suche im Cockpit — nur wo Eltern oder Babysitter dazukommen können:
+  // «Alle Personen» (wenn das Cockpit Familien nicht ausdrücklich verweigert)
+  // und die Ordner «Eltern» und «Babysitter». Mitarbeitende und Kontakte
+  // filtert die Liste selbst, die sind vorgeladen.
+  const filter = auswahl?.art === 'verzeichnis' ? auswahl.filter : null
+  const familienFilter = filter === 'parent' || filter === 'babysitter' ? filter : undefined
+  const imCockpitSuchen =
+    !!filter && sucheReicht(suche) && (familienFilter ? familienOrdner(verzeichnis) : filter === 'alle' && familienSuche(verzeichnis))
+  const suchSchluessel = imCockpitSuchen ? `${filter}|${suche.trim().toLowerCase()}` : ''
+  useEffect(() => {
+    if (!bereit || !aktiv || !suchSchluessel) {
+      setSucht(false)
+      return
+    }
+    let lebt = true
+    setSucht(true)
+    const uhr = setTimeout(() => {
+      verzeichnisSuchen((a) => quelle.verzeichnisSeite(a), suche, familienFilter)
+        .then(
+          (s) => lebt && setTreffer({ schluessel: suchSchluessel, ...s, fehler: null }),
+          (e) =>
+            lebt &&
+            setTreffer({ schluessel: suchSchluessel, personen: [], mehr: false, fehler: e instanceof Error ? e.message : String(e) }),
+        )
+        .finally(() => lebt && setSucht(false))
+    }, VERZEICHNIS_VERZOEGERUNG_MS)
+    return () => {
+      lebt = false
+      clearTimeout(uhr)
+    }
+    // suche steckt im Schlüssel; nur bei neuem Schlüssel neu fragen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bereit, aktiv, suchSchluessel, quelle, stand])
+  const aktuelleTreffer = treffer && treffer.schluessel === suchSchluessel ? treffer : null
+
+  /** «Eltern» und «Babysitter» ohne Suche: keine Liste, nur der Hinweis «Zum Anzeigen suchen». */
+  const sucheNoetig = !!familienFilter && !sucheReicht(suche)
+  /** Mehr Treffer im Cockpit, als gezeigt. */
+  const mehrTreffer = !!aktuelleTreffer?.mehr
+
   const eintraege: Personeneintrag[] = useMemo(() => {
     if (!auswahl) return []
     if (auswahl.art === 'kontakte') {
       return kontakte.filter((k) => kontaktPasst(k, suche)).map((kontakt) => ({ art: 'kontakt' as const, kontakt }))
     }
-    return (verzeichnis?.personen ?? [])
+    const vorrat = (verzeichnis?.personen ?? [])
       .filter((p) => auswahl.filter === 'alle' || p.arten.includes(auswahl.filter))
       .filter((p) => passt(suche, p.name, p.email, p.funktion, p.abteilung, p.telefon, p.mobil))
-      .map((person) => ({ art: 'verzeichnis' as const, person }))
-  }, [auswahl, kontakte, verzeichnis, suche])
+    const personen =
+      auswahl.filter === 'parent' || auswahl.filter === 'babysitter'
+        ? (aktuelleTreffer?.personen ?? [])
+        : auswahl.filter === 'alle'
+          ? zusammenfuehren(vorrat, aktuelleTreffer?.personen ?? [])
+          : vorrat
+    return personen.map((person) => ({ art: 'verzeichnis' as const, person }))
+  }, [auswahl, kontakte, verzeichnis, suche, aktuelleTreffer])
 
   const gewaehlterEintrag = eintraege.find((e) => eintragId(e) === gewaehlt) ?? null
 
@@ -175,13 +248,16 @@ export function usePersonen({
     ordnerJe,
     verzeichnis,
     eintraege,
+    sucheNoetig,
+    mehrTreffer,
+    familienOrdner: familienOrdner(verzeichnis),
     gewaehlt,
     setGewaehlt,
     gewaehlterEintrag,
     suche,
     setSuche,
-    fehler,
-    laedt,
+    fehler: auswahl?.art === 'verzeichnis' ? (aktuelleTreffer?.fehler ?? null) : fehler,
+    laedt: auswahl?.art === 'verzeichnis' ? sucht || (!!filter && !verzeichnis) : laedt,
     offen,
     setOffen,
     neu,

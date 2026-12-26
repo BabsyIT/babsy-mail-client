@@ -190,11 +190,26 @@ class Verzeichnisperson {
 
 /// Eine Seite aus dem Verzeichnis. Ohne Leserecht: `erlaubt` falsch.
 class Verzeichnisseite {
-  const Verzeichnisseite({required this.erlaubt, required this.personen, required this.weiter, required this.gesamt});
+  const Verzeichnisseite({
+    required this.erlaubt,
+    required this.personen,
+    required this.weiter,
+    required this.gesamt,
+    this.mehr,
+    this.familien,
+  });
   final bool erlaubt;
   final List<Verzeichnisperson> personen;
   final String? weiter;
   final int gesamt;
+
+  /// Mehr Treffer als geliefert — die Suche verfeinern. `null` bei älteren
+  /// Cockpits, die das Feld nicht kennen.
+  final bool? mehr;
+
+  /// Darf die angemeldete Person Eltern und Babysitter sehen? `null` bei
+  /// älteren Cockpits.
+  final bool? familien;
 
   factory Verzeichnisseite.fromJson(Map<String, dynamic> j) {
     final personen = (j['personen'] is List ? j['personen'] as List : const [])
@@ -206,6 +221,8 @@ class Verzeichnisseite {
       personen: personen,
       weiter: j['weiter'] is String && (j['weiter'] as String).isNotEmpty ? j['weiter'] as String : null,
       gesamt: j['gesamt'] is num ? (j['gesamt'] as num).toInt() : personen.length,
+      mehr: j['mehr'] is bool ? j['mehr'] as bool : null,
+      familien: j['familien'] is bool ? j['familien'] as bool : null,
     );
   }
 }

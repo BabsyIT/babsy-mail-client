@@ -138,3 +138,8 @@ Verzeichnisplan verzeichnisplan(String suche, Verzeichnisart? art) {
 /// [verzeichnisHoechstens] Treffer.
 List<Verzeichnisperson> verzeichnisAnzeige(Iterable<Verzeichnisperson> personen, Verzeichnisplan plan) =>
     plan.blaettern ? personen.where((p) => !geschuetzt(p)).toList() : personen.take(verzeichnisHoechstens).toList();
+
+/// Mehr Treffer als gezeigt? Neuere Cockpits sagen es mit `mehr` (dort ist
+/// `weiter` bei Suchtreffern immer leer); ältere erkennt man am Cursor oder
+/// an mehr als [verzeichnisHoechstens] Personen.
+bool mehrTreffer(Verzeichnisseite s) => s.mehr ?? (s.weiter != null || s.personen.length > verzeichnisHoechstens);

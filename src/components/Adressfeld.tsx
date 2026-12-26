@@ -8,8 +8,15 @@ import { ADRESSQUELLEN, ersetzeLetzten, letzterTeil, vorschlaege, type Adressbuc
  */
 export const Adressfeld = forwardRef<
   HTMLInputElement,
-  { wert: string; onWert: (v: string) => void; buch: Adressbucheintrag[]; label: string }
->(function Adressfeld({ wert, onWert, buch, label }, ref) {
+  {
+    wert: string
+    onWert: (v: string) => void
+    buch: Adressbucheintrag[]
+    label: string
+    /** Mit dem angefangenen Teil nach jedem Tastendruck — etwa um im Cockpit nachzuschlagen. */
+    onTippen?: (teil: string) => void
+  }
+>(function Adressfeld({ wert, onWert, buch, label, onTippen }, ref) {
   const [offen, setOffen] = useState(false)
   const [markiert, setMarkiert] = useState(0)
   const teil = letzterTeil(wert)
@@ -34,6 +41,7 @@ export const Adressfeld = forwardRef<
         aria-activedescendant={liste.length ? `${id}-${markiert}` : undefined}
         onChange={(e) => {
           onWert(e.target.value)
+          onTippen?.(letzterTeil(e.target.value))
           setOffen(true)
           setMarkiert(0)
         }}

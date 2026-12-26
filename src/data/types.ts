@@ -293,6 +293,27 @@ export interface Verzeichnis {
   personen: Verzeichnisperson[]
 }
 
+/**
+ * Eine Antwort von `GET /directory?q=&art=&limit=&cursor=`. `mehr` und
+ * `familien` schicken erst neuere Cockpits — fehlen sie, gilt der alte Stand
+ * (siehe src/lib/verzeichnis.ts).
+ */
+export interface Verzeichnisseite extends Verzeichnis {
+  weiter: string | null
+  gesamt: number
+  /** Mehr Treffer, als geliefert — die Suche verfeinern. */
+  mehr?: boolean
+  /** Darf die angemeldete Person Eltern und Babysitter sehen (als Suchtreffer)? */
+  familien?: boolean
+}
+
+export interface Verzeichnisabfrage {
+  q?: string
+  art?: Verzeichnisart
+  limit?: number
+  cursor?: string | null
+}
+
 export interface CockpitAufgabe {
   art: string
   titel: string

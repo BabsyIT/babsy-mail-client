@@ -153,7 +153,7 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
         _erlaubt = s.erlaubt;
         _personen.addAll(verzeichnisAnzeige(s.personen, plan));
         _weiter = plan.blaettern ? s.weiter : null;
-        _mehr = !plan.blaettern && (s.weiter != null || s.personen.length > verzeichnisHoechstens);
+        _mehr = !plan.blaettern && mehrTreffer(s);
       });
     } catch (e) {
       if (mounted && nr == _verzeichnisNr) setState(() => _fehlerVerzeichnis = fehlertext(e));

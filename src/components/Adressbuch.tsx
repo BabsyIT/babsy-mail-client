@@ -9,12 +9,15 @@ import { Fenster } from './Fenster.tsx'
  */
 export function Adressbuch({
   buch,
+  onSuche,
   an,
   cc,
   onFertig,
   onSchliessen,
 }: {
   buch: Adressbucheintrag[]
+  /** Eltern und Babysitter stehen nicht im Adressbuch: Die Suche fragt das Cockpit. */
+  onSuche?: (text: string) => void
   an: string
   cc: string
   onFertig: (an: string, cc: string) => void
@@ -37,7 +40,13 @@ export function Adressbuch({
         <div className="ab-kopf">
           <label className="pers-suche">
             <Search16Regular />
-            <input autoFocus value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Suchen" aria-label="Suchen" />
+            <input
+              autoFocus
+              value={suche}
+              onChange={(e) => (setSuche(e.target.value), onSuche?.(e.target.value))}
+              placeholder="Suchen"
+              aria-label="Suchen"
+            />
           </label>
           <select value={quelle} onChange={(e) => setQuelle(e.target.value as Adressquelle | 'alle')} aria-label="Adressbuch">
             <option value="alle">Alle Adressbücher</option>
