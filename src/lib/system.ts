@@ -1,4 +1,4 @@
-import { inTauri } from './tauri.ts'
+import { aufruf, inTauri } from './tauri.ts'
 
 /**
  * Desktop-Hinweise des Systems (Windows-Info-Center, macOS-Mitteilungen,
@@ -17,6 +17,18 @@ export async function desktopHinweis(titel: string, text: string) {
   if (erlaubt) n.sendNotification({ title: titel, body: text })
 }
 
+let selbst: Promise<boolean> | undefined
+
+/**
+ * Sucht das Programm selbst nach Updates (Windows, Linux)? Auf dem Mac kommt
+ * es aus dem App Store, der auch aktualisiert; dort fehlt das Update-Plugin.
+ */
+export function selbstUpdate(): Promise<boolean> {
+  if (!inTauri()) return Promise.resolve(false)
+  selbst ??= aufruf<boolean>('selbst_update').catch(() => false)
+  return selbst
+}
+
 export interface Aktualisierung {
   version: string
   notizen?: string
@@ -29,7 +41,7 @@ export interface Aktualisierung {
  * lehnt das Plugin es ab. `null`: aktuell, im Browser, oder nicht erreichbar.
  */
 export async function sucheAktualisierung(): Promise<Aktualisierung | null> {
-  if (!inTauri()) return null
+  if (!inTauri() || !(await selbstUpdate())) return null
   const { check } = await import('@tauri-apps/plugin-updater')
   const u = await check()
   if (!u) return null

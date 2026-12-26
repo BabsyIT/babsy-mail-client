@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Rechte von Babsy Mail in der Sandbox des Mac App Store. Vorlage: release.yml
+  setzt TEAM_ID ein und schreibt AppStore.entitlements (nicht im Repo).
+
+  network.client      Cockpit, Anmeldung bei Microsoft, Bilder in Mails
+  network.server      «Im Browser anmelden»: Rückleitung an http://localhost:<Port>
+  files.user-selected Anlagen speichern und anfügen über den Dateidialog
+  print               Drucken
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.app-sandbox</key>
+  <true/>
+  <key>com.apple.security.network.client</key>
+  <true/>
+  <key>com.apple.security.network.server</key>
+  <true/>
+  <key>com.apple.security.files.user-selected.read-write</key>
+  <true/>
+  <key>com.apple.security.print</key>
+  <true/>
+  <key>com.apple.application-identifier</key>
+  <string>TEAM_ID.ch.babsy.mail</string>
+  <key>com.apple.developer.team-identifier</key>
+  <string>TEAM_ID</string>
+</dict>
+</plist>

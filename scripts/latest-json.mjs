@@ -6,6 +6,9 @@
 // ergänzen und zurückschreiben — wer zuletzt schreibt, löscht die anderen.
 // Hier entsteht sie einmal, nachdem alle fertig sind.
 //
+// Mac-Installationen aus früheren GitHub-Releases (bis 0.7.x) finden hier
+// nichts mehr und bleiben stehen; die Mac-Fassung kommt aus dem App Store.
+//
 // Aufruf: node scripts/latest-json.mjs <tag> <repo>  (braucht gh und GH_TOKEN)
 
 import { execFileSync } from 'node:child_process'
@@ -60,7 +63,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     dateien: namen.filter((n) => !n.endsWith('.sig')),
     signaturen,
   })
-  const fehlen = ['windows-x86_64', 'darwin-aarch64', 'linux-x86_64'].filter((p) => !json.platforms[p])
+  // Kein darwin: Der Mac aktualisiert über den App Store (siehe release.yml).
+  const fehlen = ['windows-x86_64', 'linux-x86_64'].filter((p) => !json.platforms[p])
   if (fehlen.length) {
     console.error(`Ohne Signatur: ${fehlen.join(', ')} — ist TAURI_SIGNING_PRIVATE_KEY gesetzt?`)
     process.exit(1)

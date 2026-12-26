@@ -144,6 +144,13 @@ fn drucken(fenster: tauri::WebviewWindow) -> Result<(), String> {
     fenster.print().map_err(|e| e.to_string())
 }
 
+/// Ob das Programm selbst nach Updates sucht (Windows, Linux) oder der App
+/// Store das übernimmt (macOS).
+#[tauri::command]
+fn selbst_update() -> bool {
+    cfg!(not(target_os = "macos"))
+}
+
 /// «Offline arbeiten» ein- oder ausschalten, wie im Menüband «Senden/Empfangen».
 #[tauri::command]
 fn offline_arbeiten(zustand: State<'_, Zustand>, an: bool) {
@@ -152,12 +159,15 @@ fn offline_arbeiten(zustand: State<'_, Zustand>, an: bool) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let bauer = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_process::init());
+    // Auf dem Mac aktualisiert der App Store, siehe Cargo.toml.
+    #[cfg(not(target_os = "macos"))]
+    let bauer = bauer.plugin(tauri_plugin_updater::Builder::new().build());
+    bauer
         .setup(|app| {
             let ordner = app.path().app_config_dir().ok();
             let http = reqwest::Client::builder()
@@ -198,6 +208,7 @@ pub fn run() {
             fenster_oeffnen,
             drucken,
             offline_arbeiten,
+            selbst_update,
             anmeldung::anmelden,
             anmeldung::anmeldung_abbrechen,
             cockpit::cockpit,

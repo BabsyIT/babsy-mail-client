@@ -57,6 +57,12 @@ Guidelines. Daten kommen aus dem Management Cockpit
   mit `offline: <Zeit>`. Ohne Verbindung und ohne Ablage kommt der Fehler
   `offline` (im Webview `Offline`). Schreibendes geht offline nie still
   verloren: Mails in den Postausgang, alles andere zeigt den Fehler.
+- **Mac nur über den App Store** (Entscheid Stefan 15.12.2026, nicht
+  gelistet, Apple-Konto von Apptive). Das Update-Plugin fehlt auf macOS ganz
+  (`Cargo.toml`, `capabilities/selbst-update.json` nur Windows/Linux, Befehl
+  `selbst_update`). Neue Funktionen müssen in der Sandbox laufen: Rechte in
+  `src-tauri/macos/AppStore.entitlements.vorlage`, Dateien nur über
+  Dialoge, kein Schreiben ausserhalb der eigenen Ordner.
 - **Update-Schlüssel:** nur als GitHub-Secret, keine Kopie. Den öffentlichen
   Schlüssel in `tauri.conf.json` nie ändern, ohne dass Stefan es will — sonst
   nehmen installierte Programme keine Updates mehr an.
