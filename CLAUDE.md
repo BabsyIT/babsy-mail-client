@@ -69,6 +69,11 @@ Mailtexte in einer WebView ohne JavaScript mit `mailCsp`, Ausführbares nie
 öffnen, nur `cockpit.babsy.ch`, Token nur im sicheren Speicher. Material
 aus `material_ui`, nicht aus `flutter/material.dart`. Vor jedem Commit dort:
 `flutter analyze` und `flutter test`. Android minSdk 26 nicht anheben.
+Im Babsy-Verzeichnis erscheinen Eltern und Babysitter nur als Suchtreffer
+(ab 3 Zeichen, höchstens 20, kein Blättern) und lassen sich nicht in die
+eigenen Kontakte übernehmen; Verzeichnis und Personen daraus stehen unter
+`Bildschirmschutz` (Android `FLAG_SECURE`, iOS abgedeckt in der
+App-Übersicht). Das ist nur Bedienung — schützen muss das Cockpit.
 
 ## Befehle
 

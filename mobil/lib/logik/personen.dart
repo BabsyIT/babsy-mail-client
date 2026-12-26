@@ -87,3 +87,54 @@ Kontakt kontaktAus(Verzeichnisperson p) {
     telefonMobil: p.mobil,
   );
 }
+
+// ── Babsy-Verzeichnis: Eltern und Babysitter nur als Suchtreffer ─────────
+
+/// Ab so vielen Zeichen erscheinen Eltern und Babysitter als Suchtreffer.
+const verzeichnisMindestsuche = 3;
+
+/// Höchstens so viele Treffer, solange Eltern und Babysitter darunter sein
+/// können — kein Blättern durch alle Familien und ihre Nummern.
+const verzeichnisHoechstens = 20;
+
+/// Seitengrösse, wo nur Mitarbeitende und Kontakte kommen.
+const verzeichnisSeite = 100;
+
+/// Eltern und Babysitter (ohne Mitarbeitende: Wer auch im Team ist, darf
+/// als Kollegin erscheinen wie bisher).
+bool geschuetzt(Verzeichnisperson p) =>
+    !p.arten.contains(Verzeichnisart.mitarbeitende) && (p.arten.contains(Verzeichnisart.eltern) || p.arten.contains(Verzeichnisart.babysitter));
+
+/// Darf die Person in die eigenen Kontakte übernommen werden? Nicht Eltern
+/// und Babysitter: Die eigenen Kontakte gleichen sich mit dem Telefonbuch ab.
+bool uebernehmenErlaubt(Verzeichnisperson p) => !geschuetzt(p);
+
+bool sucheReicht(String suche) => suche.trim().length >= verzeichnisMindestsuche;
+
+/// Wie das Verzeichnis fragt: [fragen] falsch heisst «erst suchen»;
+/// [art] geht ans Cockpit; [seite] Treffer je Anfrage; [blaettern] weiter
+/// beim Scrollen.
+typedef Verzeichnisplan = ({bool fragen, Verzeichnisart? art, int seite, bool blaettern});
+
+Verzeichnisplan verzeichnisplan(String suche, Verzeichnisart? art) {
+  final reicht = sucheReicht(suche);
+  switch (art) {
+    case Verzeichnisart.eltern || Verzeichnisart.babysitter:
+      return reicht
+          ? (fragen: true, art: art, seite: verzeichnisHoechstens, blaettern: false)
+          : (fragen: false, art: art, seite: 0, blaettern: false);
+    case null:
+      // «Alle» ohne Suche zeigt nur die Mitarbeitenden.
+      return reicht
+          ? (fragen: true, art: null, seite: verzeichnisHoechstens, blaettern: false)
+          : (fragen: true, art: Verzeichnisart.mitarbeitende, seite: verzeichnisSeite, blaettern: true);
+    case Verzeichnisart.mitarbeitende || Verzeichnisart.kontakte:
+      return (fragen: true, art: art, seite: verzeichnisSeite, blaettern: true);
+  }
+}
+
+/// Was von einer Antwort angezeigt wird: beim Blättern nie Eltern oder
+/// Babysitter (falls das Cockpit sie trotzdem schickt), sonst höchstens
+/// [verzeichnisHoechstens] Treffer.
+List<Verzeichnisperson> verzeichnisAnzeige(Iterable<Verzeichnisperson> personen, Verzeichnisplan plan) =>
+    plan.blaettern ? personen.where((p) => !geschuetzt(p)).toList() : personen.take(verzeichnisHoechstens).toList();

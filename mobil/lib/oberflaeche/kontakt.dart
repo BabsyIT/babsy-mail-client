@@ -8,13 +8,15 @@ import '../daten/cockpit.dart';
 import '../daten/modelle.dart';
 import '../daten/personen_modelle.dart';
 import '../logik/personen.dart';
+import 'bildschirmschutz.dart';
 import 'gemeinsam.dart';
 import 'kontakt_bearbeiten.dart';
 import 'verfassen.dart';
 
 /// Ein Kontakt. [eigen]: aus dem Postfach (bearbeitbar), sonst aus dem
-/// Babsy-Verzeichnis (nur lesen, übernehmen möglich). Gibt `true` zurück,
-/// wenn sich am Adressbuch etwas geändert hat.
+/// Babsy-Verzeichnis (nur lesen, übernehmen möglich, ausser bei Eltern und
+/// Babysittern: [uebernehmen] falsch). Gibt `true` zurück, wenn sich am
+/// Adressbuch etwas geändert hat.
 class KontaktSeite extends ConsumerStatefulWidget {
   const KontaktSeite({
     super.key,
@@ -23,6 +25,7 @@ class KontaktSeite extends ConsumerStatefulWidget {
     required this.absender,
     required this.ordnerId,
     required this.eigen,
+    this.uebernehmen = true,
   });
   final Kontakt kontakt;
 
@@ -33,6 +36,9 @@ class KontaktSeite extends ConsumerStatefulWidget {
   final Postfach absender;
   final String ordnerId;
   final bool eigen;
+
+  /// Darf die Person aus dem Verzeichnis in die eigenen Kontakte?
+  final bool uebernehmen;
 
   @override
   ConsumerState<KontaktSeite> createState() => _KontaktSeiteState();
@@ -102,6 +108,7 @@ class _KontaktSeiteState extends ConsumerState<KontaktSeite> {
   }
 
   Future<void> _uebernehmen() async {
+    if (widget.eigen || !widget.uebernehmen) return;
     setState(() => _arbeitet = true);
     try {
       await _cockpit.kontaktAnlegen(widget.postfach.address, widget.ordnerId, _k);
@@ -114,8 +121,12 @@ class _KontaktSeiteState extends ConsumerState<KontaktSeite> {
     }
   }
 
+  // Personen aus dem Verzeichnis: keine Bildschirmfotos, nichts in der
+  // App-Übersicht.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Bildschirmschutz(aktiv: !widget.eigen, child: _seite(context));
+
+  Widget _seite(BuildContext context) {
     final t = Theme.of(context);
     final k = _k;
     final telefone = [
@@ -139,7 +150,7 @@ class _KontaktSeiteState extends ConsumerState<KontaktSeite> {
             if (widget.eigen) ...[
               IconButton(tooltip: 'Bearbeiten', icon: const Icon(Icons.edit_outlined), onPressed: _arbeitet ? null : _bearbeiten),
               IconButton(tooltip: 'Löschen', icon: const Icon(Icons.delete_outline), onPressed: _arbeitet ? null : _loeschen),
-            ] else
+            ] else if (widget.uebernehmen)
               IconButton(
                 tooltip: 'Zu meinen Kontakten hinzufügen',
                 icon: const Icon(Icons.person_add_alt),
@@ -210,7 +221,13 @@ class _KontaktSeiteState extends ConsumerState<KontaktSeite> {
             if (!widget.eigen)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-                child: Text('Aus dem Babsy-Verzeichnis im Cockpit.', style: t.textTheme.bodySmall),
+                child: Text(
+                  widget.uebernehmen
+                      ? 'Aus dem Babsy-Verzeichnis im Cockpit.'
+                      : 'Aus dem Babsy-Verzeichnis im Cockpit. Eltern und Babysitter lassen sich aus '
+                            'Datenschutzgründen nicht in die eigenen Kontakte übernehmen.',
+                  style: t.textTheme.bodySmall,
+                ),
               ),
           ],
         ),
