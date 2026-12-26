@@ -7,6 +7,7 @@ import '../daten/cockpit.dart';
 import '../daten/modelle.dart';
 import '../daten/personen_modelle.dart';
 import '../logik/personen.dart';
+import 'bildschirmschutz.dart';
 import 'gemeinsam.dart';
 import 'kontakt.dart';
 import 'kontakt_bearbeiten.dart';
@@ -38,6 +39,10 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
   final List<Verzeichnisperson> _personen = [];
   Verzeichnisart? _art;
   String? _weiter;
+  Verzeichnisplan _plan = verzeichnisplan('', null);
+
+  /// Mehr Treffer, als angezeigt werden: Suche verfeinern.
+  bool _mehr = false;
   bool? _erlaubt;
   bool _laedtVerzeichnis = false;
   String? _fehlerVerzeichnis;
@@ -54,7 +59,9 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
   void initState() {
     super.initState();
     _verzeichnisListe.addListener(() {
-      if (_verzeichnisListe.position.extentAfter < 400 && _weiter != null && !_laedtVerzeichnis) _verzeichnisLaden();
+      if (_verzeichnisListe.position.extentAfter < 400 && _plan.blaettern && _weiter != null && !_laedtVerzeichnis) {
+        _verzeichnisLaden();
+      }
     });
     _start();
   }
@@ -119,22 +126,34 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
     _verzeichnisNr++;
     _personen.clear();
     _weiter = null;
-    _verzeichnisLaden(neu: true);
+    _mehr = false;
+    _plan = verzeichnisplan(_suche, _art);
+    if (_plan.fragen) {
+      _verzeichnisLaden(neu: true);
+    } else {
+      // Eltern und Babysitter erst ab drei Zeichen: nichts laden.
+      setState(() {
+        _laedtVerzeichnis = false;
+        _fehlerVerzeichnis = null;
+      });
+    }
   }
 
   Future<void> _verzeichnisLaden({bool neu = false}) async {
     final nr = _verzeichnisNr;
+    final plan = _plan;
     setState(() {
       _laedtVerzeichnis = true;
       _fehlerVerzeichnis = null;
     });
     try {
-      final s = await _cockpit.verzeichnis(suche: _suche, art: _art, weiter: neu ? null : _weiter);
+      final s = await _cockpit.verzeichnis(suche: _suche, art: plan.art, weiter: neu ? null : _weiter, seite: plan.seite);
       if (!mounted || nr != _verzeichnisNr) return;
       setState(() {
         _erlaubt = s.erlaubt;
-        _personen.addAll(s.personen);
-        _weiter = s.weiter;
+        _personen.addAll(verzeichnisAnzeige(s.personen, plan));
+        _weiter = plan.blaettern ? s.weiter : null;
+        _mehr = !plan.blaettern && (s.weiter != null || s.personen.length > verzeichnisHoechstens);
       });
     } catch (e) {
       if (mounted && nr == _verzeichnisNr) setState(() => _fehlerVerzeichnis = fehlertext(e));
@@ -150,7 +169,7 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
     _verzoegerung = Timer(const Duration(milliseconds: 350), _verzeichnisNeu);
   }
 
-  Future<void> _oeffnen(Kontakt k, {required bool eigen}) async {
+  Future<void> _oeffnen(Kontakt k, {required bool eigen, bool uebernehmen = true}) async {
     final p = _postfach;
     if (p == null) return;
     final geaendert = await Navigator.of(context).push<bool>(
@@ -161,6 +180,7 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
           absender: _eigenes ?? p,
           ordnerId: _ordnerId,
           eigen: eigen,
+          uebernehmen: uebernehmen,
         ),
       ),
     );
@@ -195,8 +215,12 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
     }
   }
 
+  // Im Verzeichnis stehen Telefonnummern von Familien: keine Bildschirmfotos
+  // (Android) und kein Inhalt in der App-Übersicht.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Bildschirmschutz(aktiv: _reiter.index == 1, child: _seite(context));
+
+  Widget _seite(BuildContext context) {
     final eigene = _reiter.index == 0;
     final ordnerName = _ordner.where((o) => o.id == _ordnerId).firstOrNull?.name;
     return Scaffold(
@@ -304,6 +328,9 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
     if (_erlaubt == false) {
       return const _Hinweis(text: 'Sie haben im Cockpit keinen Zugriff auf das Babsy-Verzeichnis.');
     }
+    final hinweis = _art == null && !sucheReicht(_suche)
+        ? 'Ohne Suche nur Mitarbeitende. Eltern und Babysitter erscheinen ab $verzeichnisMindestsuche Zeichen als Suchtreffer.'
+        : null;
     return Column(
       children: [
         SingleChildScrollView(
@@ -327,22 +354,42 @@ class _KontakteSeiteState extends ConsumerState<KontakteSeite> with SingleTicker
           ),
         ),
         if (_laedtVerzeichnis) const LinearProgressIndicator(minHeight: 2) else const SizedBox(height: 2),
+        if (hinweis != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            child: Text(hinweis, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+          ),
         Expanded(
-          child: _fehlerVerzeichnis != null && _personen.isEmpty
+          child: !_plan.fragen
+              ? _Hinweis(
+                  text: '${_art?.text ?? 'Eltern und Babysitter'} erscheinen nur als Suchtreffer: '
+                      'Bitte mindestens $verzeichnisMindestsuche Zeichen eingeben.',
+                )
+              : _fehlerVerzeichnis != null && _personen.isEmpty
               ? _Hinweis(text: _fehlerVerzeichnis!, beiErneut: _verzeichnisNeu)
               : _personen.isEmpty && !_laedtVerzeichnis
               ? _Hinweis(text: _suche.isEmpty ? 'Das Verzeichnis ist leer.' : 'Keine Treffer.')
               : ListView.builder(
                   controller: _verzeichnisListe,
-                  itemCount: _personen.length,
+                  itemCount: _personen.length + (_mehr ? 1 : 0),
                   itemBuilder: (c, i) {
+                    if (i == _personen.length) {
+                      return Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          'Mehr als $verzeichnisHoechstens Treffer – Suche verfeinern.',
+                          textAlign: TextAlign.center,
+                          style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant),
+                        ),
+                      );
+                    }
                     final p = _personen[i];
                     final unter = [if (p.funktion.isNotEmpty) p.funktion, if (p.abteilung.isNotEmpty) p.abteilung, if (p.email.isNotEmpty) p.email].join(' · ');
                     return ListTile(
                       leading: Avatar(name: p.name, schluessel: p.email.isEmpty ? p.name : p.email),
                       title: Text(p.name),
                       subtitle: unter.isEmpty ? null : Text(unter, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
-                      onTap: () => _oeffnen(kontaktAus(p), eigen: false),
+                      onTap: () => _oeffnen(kontaktAus(p), eigen: false, uebernehmen: uebernehmenErlaubt(p)),
                     );
                   },
                 ),

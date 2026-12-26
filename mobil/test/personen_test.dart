@@ -72,4 +72,59 @@ void main() {
     expect([k.vorname, k.nachname, k.ersteAdresse, k.telefonMobil], ['Ben', 'Meier', 'ben@babsy.ch', '079']);
     expect(Verzeichnisseite.fromJson({'erlaubt': false}).erlaubt, isFalse);
   });
+
+  group('Verzeichnis: Eltern und Babysitter nur als Suchtreffer', () {
+    Verzeichnisperson person(String id, List<String> arten) =>
+        Verzeichnisperson.fromJson({'id': id, 'name': 'Person $id', 'mobil': '079', 'arten': arten});
+
+    test('Wer geschützt ist', () {
+      expect(geschuetzt(person('1', ['parent'])), isTrue);
+      expect(geschuetzt(person('2', ['babysitter'])), isTrue);
+      expect(geschuetzt(person('3', ['babysitter', 'parent'])), isTrue);
+      // Wer im Team ist, bleibt Kollegin, auch als Mutter.
+      expect(geschuetzt(person('4', ['staff', 'parent'])), isFalse);
+      expect(geschuetzt(person('5', ['staff'])), isFalse);
+      expect(geschuetzt(person('6', ['contact'])), isFalse);
+    });
+
+    test('Übernehmen nur für Mitarbeitende und Kontakte', () {
+      expect(uebernehmenErlaubt(person('1', ['parent'])), isFalse);
+      expect(uebernehmenErlaubt(person('2', ['babysitter'])), isFalse);
+      expect(uebernehmenErlaubt(person('3', ['staff'])), isTrue);
+      expect(uebernehmenErlaubt(person('4', ['contact'])), isTrue);
+      expect(uebernehmenErlaubt(person('5', ['staff', 'babysitter'])), isTrue);
+    });
+
+    test('Eltern und Babysitter erst ab drei Zeichen, höchstens 20 Treffer', () {
+      for (final art in [Verzeichnisart.eltern, Verzeichnisart.babysitter]) {
+        expect(verzeichnisplan('', art).fragen, isFalse);
+        expect(verzeichnisplan('mü', art).fragen, isFalse);
+        expect(verzeichnisplan('  mü  ', art).fragen, isFalse);
+        expect(verzeichnisplan('mül', art), (fragen: true, art: art, seite: 20, blaettern: false));
+      }
+    });
+
+    test('«Alle» ohne Suche nur Mitarbeitende, mit Suche gedeckelt', () {
+      expect(verzeichnisplan('', null), (fragen: true, art: Verzeichnisart.mitarbeitende, seite: 100, blaettern: true));
+      expect(verzeichnisplan('ab', null), (fragen: true, art: Verzeichnisart.mitarbeitende, seite: 100, blaettern: true));
+      expect(verzeichnisplan('abc', null), (fragen: true, art: null, seite: 20, blaettern: false));
+    });
+
+    test('Mitarbeitende und Kontakte blättern wie bisher', () {
+      for (final art in [Verzeichnisart.mitarbeitende, Verzeichnisart.kontakte]) {
+        expect(verzeichnisplan('', art), (fragen: true, art: art, seite: 100, blaettern: true));
+        expect(verzeichnisplan('abc', art), (fragen: true, art: art, seite: 100, blaettern: true));
+      }
+    });
+
+    test('Anzeige: gedeckelt oder ohne Geschützte', () {
+      final viele = [for (var i = 0; i < 30; i++) person('$i', i.isEven ? ['parent'] : ['staff'])];
+      final gesucht = verzeichnisAnzeige(viele, verzeichnisplan('abc', null));
+      expect(gesucht, hasLength(20));
+      expect(gesucht.first.id, '0');
+      final geblaettert = verzeichnisAnzeige(viele, verzeichnisplan('', null));
+      expect(geblaettert, hasLength(15));
+      expect(geblaettert.any(geschuetzt), isFalse);
+    });
+  });
 }
